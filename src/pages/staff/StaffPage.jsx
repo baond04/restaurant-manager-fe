@@ -1,12 +1,14 @@
 import { Button, DatePicker, Form, Input, Popconfirm, Select, Space, Table, Tabs, TimePicker } from 'antd'
 import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
-import { byId, useCol } from '@/hooks/useApi'
+import { byId, useCol, useSchedules } from '@/hooks/useApi'
 import { useStaff } from '@/stores/authStore'
 import FormModal, { useCrud } from '@/components/common/FormModal'
 import { PageHeader, RowActions, StatusTag, Toolbar } from '@/components/common/ui'
 import { SCHEDULE_STATUS, toOptions, WORK_STATUS } from '@/constants'
 import { dayjs, fmtDate, matches } from '@/utils/format'
+import StaffForm from '@/pages/staff/components/StaffForm'
+import * as R from '@/utils/rules'
 
 export default function StaffPage() {
   const { can } = useStaff()
@@ -23,53 +25,46 @@ export default function StaffPage() {
 }
 
 function EmployeesTab() {
-  const { can } = useStaff()
+  const { user: me, can } = useStaff()
   const write = can('staff:manage')
   const { data: users, isLoading } = useCol('users')
   const { data: roles } = useCol('roles')
   const roleMap = byId(roles)
+  // Quản lý (không có user:manage) không gán và không sửa người có vai trò Quản trị, không xóa nhân viên (chỉ Quản trị xóa)
+  const assignable = roles.filter((r) => r.code !== 'CUSTOMER' && (can('user:manage') || !r.locked))
+  const editable = (u) => can('user:manage') || !roleMap[u.roleId]?.locked
   const crud = useCrud('users', 'nhân viên')
   const [f, setF] = useState({ q: '', role: [], work: undefined, position: undefined })
   const set = (p) => setF((x) => ({ ...x, ...p }))
   const [editing, setEditing] = useState(null)
   const staff = users.filter((u) => u.kind === 'STAFF')
   const positions = [...new Set(staff.map((u) => u.position).filter(Boolean))]
-  const rows = staff.filter((u) => matches(f.q, u.fullName, u.email, u.phone) && (!f.role.length || f.role.includes(u.roleId)) && (!f.work || u.workStatus === f.work) && (!f.position || u.position === f.position))
+  const rows = staff.filter((u) => matches(f.q, u.fullName, u.email, u.phone) && (!f.role.length || f.role.includes(u.roleId ?? 0)) && (!f.work || u.workStatus === f.work) && (!f.position || u.position === f.position))
 
   return (
     <>
       <Toolbar onReset={() => setF({ q: '', role: [], work: undefined, position: undefined })}>
         <Input allowClear prefix={<Search size={16} />} placeholder="Tên, email, điện thoại" value={f.q} onChange={(e) => set({ q: e.target.value })} />
-        <Select mode="multiple" allowClear placeholder="Vai trò" value={f.role} onChange={(v) => set({ role: v })} style={{ minWidth: 180 }} options={roles.filter((r) => r.code !== 'CUSTOMER').map((r) => ({ value: r.id, label: r.name }))} />
+        <Select mode="multiple" allowClear placeholder="Vai trò" value={f.role} onChange={(v) => set({ role: v })} style={{ minWidth: 180 }}
+          options={[{ value: 0, label: 'Không đăng nhập' }, ...roles.filter((r) => r.code !== 'CUSTOMER').map((r) => ({ value: r.id, label: r.name }))]} />
         <Select allowClear placeholder="Chức vụ" value={f.position} onChange={(v) => set({ position: v })} options={positions.map((p) => ({ value: p, label: p }))} />
         <Select allowClear placeholder="Tình trạng" value={f.work} onChange={(v) => set({ work: v })} options={toOptions(WORK_STATUS)} />
         <div style={{ flex: 1 }} />
-        {write && <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing({ workStatus: 'WORKING', hireDate: dayjs() })}>Thêm nhân viên</Button>}
+        {write && <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing({ workStatus: 'WORKING' })}>Thêm nhân viên</Button>}
       </Toolbar>
-      <Table rowKey="id" loading={isLoading} dataSource={rows} scroll={{ x: 900 }} pagination={{ hideOnSinglePage: true, pageSize: 10, showTotal: (n) => `${n} nhân viên` }} columns={[
+      <Table rowKey="id" loading={isLoading} dataSource={rows} scroll={{ x: 900 }} pagination={{ hideOnSinglePage: true, pageSize: 20, showTotal: (n) => `${n} nhân viên` }} columns={[
         { title: 'Họ tên', dataIndex: 'fullName', sorter: (a, b) => a.fullName.localeCompare(b.fullName), render: (v) => <b>{v}</b> },
-        { title: 'Vai trò', render: (_, u) => roleMap[u.roleId]?.name },
         { title: 'Chức vụ', dataIndex: 'position' },
+        { title: 'Vai trò', render: (_, u) => roleMap[u.roleId]?.name ?? <span className="muted">Không đăng nhập</span> },
         { title: 'Email', dataIndex: 'email' },
         { title: 'Điện thoại', dataIndex: 'phone' },
-        { title: 'Ngày vào làm', dataIndex: 'hireDate', render: fmtDate, sorter: (a, b) => a.hireDate.localeCompare(b.hireDate) },
+        { title: 'Ngày vào làm', dataIndex: 'hireDate', render: fmtDate, sorter: (a, b) => (a.hireDate ?? '').localeCompare(b.hireDate ?? '') },
         { title: 'Tình trạng', dataIndex: 'workStatus', render: (v) => <StatusTag map={WORK_STATUS} value={v} /> },
-        write && { title: '', width: 90, render: (_, u) => <RowActions onEdit={() => setEditing({ ...u, hireDate: dayjs(u.hireDate) })} onDelete={() => crud.remove(u.id)} /> },
+        write && { title: '', width: 90, render: (_, u) => editable(u) && u.id !== me.id && (
+          <RowActions onEdit={() => setEditing(u)} onDelete={can('user:manage') ? () => crud.remove(u.id) : null} deleteTitle={`Xóa ${u.fullName}? Người đã có dữ liệu thì chuyển sang "Đã nghỉ việc".`} />
+        ) },
       ].filter(Boolean)} />
-      {editing && (
-        <FormModal title="nhân viên" value={editing} width={640} onClose={() => setEditing(null)}
-          onSubmit={(v, isNew) => crud.save(editing, { ...v, hireDate: v.hireDate.format('YYYY-MM-DD'), ...(isNew && { kind: 'STAFF', status: 'ACTIVE' }) })}>
-          <div className="grid-2">
-            <Form.Item name="fullName" label="Họ tên" rules={[{ required: true, message: 'Nhập họ tên' }]}><Input /></Form.Item>
-            <Form.Item name="roleId" label="Vai trò" rules={[{ required: true, message: 'Chọn vai trò' }]}><Select options={roles.filter((r) => r.code !== 'CUSTOMER').map((r) => ({ value: r.id, label: r.name }))} /></Form.Item>
-            <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: 'Email không hợp lệ' }]}><Input /></Form.Item>
-            <Form.Item name="phone" label="Điện thoại" rules={[{ required: true, pattern: /^0\d{9}$/, message: '10 số, bắt đầu bằng 0' }]}><Input /></Form.Item>
-            <Form.Item name="position" label="Chức vụ" rules={[{ required: true, message: 'Nhập chức vụ' }]}><Input /></Form.Item>
-            <Form.Item name="hireDate" label="Ngày vào làm" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} /></Form.Item>
-            <Form.Item name="workStatus" label="Tình trạng"><Select options={toOptions(WORK_STATUS)} /></Form.Item>
-          </div>
-        </FormModal>
-      )}
+      {editing && <StaffForm value={editing} roles={assignable} onClose={() => setEditing(null)} onSave={(data) => crud.save(editing, data)} />}
     </>
   )
 }
@@ -77,7 +72,6 @@ function EmployeesTab() {
 function ScheduleTab() {
   const { can } = useStaff()
   const write = can('schedule:manage')
-  const { data: schedules } = useCol('schedules')
   const { data: users } = useCol('users')
   const { data: roles } = useCol('roles')
   const { data: areas } = useCol('areas')
@@ -89,7 +83,8 @@ function ScheduleTab() {
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState(null)
   const days = Array.from({ length: 7 }, (_, i) => week.add(i, 'day'))
-  const staff = users.filter((u) => u.kind === 'STAFF' && u.workStatus !== 'QUIT' && u.roleId !== 6 && (!role || u.roleId === role) && matches(q, u.fullName))
+  const schedules = useSchedules(week, week.add(6, 'day'))
+  const staff = users.filter((u) => u.kind === 'STAFF' && u.workStatus !== 'QUIT' && roles.find((r) => r.id === u.roleId)?.code !== 'ADMIN' && (!role || u.roleId === role) && matches(q, u.fullName))
 
   return (
     <>
@@ -164,8 +159,11 @@ function ShiftsTab() {
       ]} />
       {editing && (
         <FormModal title="ca" value={editing} onClose={() => setEditing(null)} onSubmit={(v) => crud.save(editing, { name: v.name, start: v.time[0].format(fmt), end: v.time[1].format(fmt) })}>
-          <Form.Item name="name" label="Tên ca" rules={[{ required: true, message: 'Nhập tên ca' }]}><Input /></Form.Item>
-          <Form.Item name="time" label="Giờ" rules={[{ required: true, message: 'Chọn giờ' }]}><TimePicker.RangePicker format={fmt} minuteStep={15} /></Form.Item>
+          <Form.Item name="name" label="Tên ca" rules={R.name('Tên ca', 40)}><Input maxLength={40} placeholder="Ca sáng" /></Form.Item>
+          <Form.Item name="time" label="Giờ" rules={[{ required: true, message: 'Chọn giờ' },
+            { validator: (_, v) => (!v?.[0] || v[1].isAfter(v[0]) ? Promise.resolve() : Promise.reject(new Error('Giờ kết thúc phải sau giờ bắt đầu'))) }]}>
+            <TimePicker.RangePicker format={fmt} minuteStep={15} order={false} />
+          </Form.Item>
         </FormModal>
       )}
     </>

@@ -35,12 +35,13 @@ export function DishPhoto({ src, alt = '', className, imgClassName, loading = 'l
   )
 }
 
-const STEPS = ['PENDING', 'COOKING', 'READY', 'SERVED']
-const STEP_LABEL = { PENDING: 'Chờ bếp', COOKING: 'Đang nấu', READY: 'Sẵn sàng', SERVED: 'Đã mang ra', CANCELLED: 'Đã hủy' }
+// Nấu xong là ra món (không còn bước "sẵn sàng, chờ mang ra"); READY cũ hiển thị như đã ra món
+const STEPS = ['PENDING', 'COOKING', 'SERVED']
+const STEP_LABEL = { PENDING: 'Chờ bếp', COOKING: 'Đang nấu', READY: 'Đã ra món', SERVED: 'Đã ra món', CANCELLED: 'Đã hủy' }
 
-/** Tiến độ món: 4 đoạn cam thay cho nhiều màu trạng thái. */
+/** Tiến độ món: 3 đoạn cam thay cho nhiều màu trạng thái. */
 export function ItemProgress({ status, className }) {
-  const at = STEPS.indexOf(status)
+  const at = STEPS.indexOf(status === 'READY' ? 'SERVED' : status)
   return (
     <div className={cn('space-y-1', className)}>
       <div className="flex gap-1" aria-hidden="true">
@@ -68,9 +69,9 @@ export function QtyStepper({ value, onChange, label = '', disabled, min = 0 }) {
   }
   return (
     <div className="flex items-center gap-1 rounded-full bg-brand-100 p-0.5">
-      <button type="button" disabled={value <= min} aria-label={`Bớt ${label}`} onClick={() => onChange(value - 1)} className={cn(stepBtn, 'size-8 bg-white text-brand-800 disabled:opacity-40')}><Minus size={16} aria-hidden="true" /></button>
+      <button type="button" disabled={disabled || value <= min} aria-label={`Bớt ${label}`} onClick={() => onChange(value - 1)} className={cn(stepBtn, 'size-8 bg-white text-brand-800 disabled:opacity-40')}><Minus size={16} aria-hidden="true" /></button>
       <span key={value} className="w-6 animate-pop text-center text-s4 font-bold text-brand-900 tabular-nums">{value}</span>
-      <button type="button" aria-label={`Thêm ${label}`} onClick={() => onChange(value + 1)} className={cn(stepBtn, 'size-8 bg-brand-700 text-white hover:bg-brand-800')}><Plus size={16} aria-hidden="true" /></button>
+      <button type="button" disabled={disabled || value >= 50} aria-label={`Thêm ${label}`} onClick={() => onChange(value + 1)} className={cn(stepBtn, 'size-8 bg-brand-700 text-white hover:bg-brand-800 disabled:opacity-40')}><Plus size={16} aria-hidden="true" /></button>
     </div>
   )
 }

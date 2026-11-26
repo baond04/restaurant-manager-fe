@@ -1,6 +1,6 @@
 import {
   Armchair, Bell, BookOpen, Building2, CalendarClock, CalendarDays, ChartColumn, ChefHat, ClipboardList, ConciergeBell,
-  LayoutDashboard, LogOut, Menu as MenuIcon, Package, ReceiptText, Search, ShieldCheck, Sparkles, Star, Ticket, UserCog, Users,
+  History, LayoutDashboard, LogOut, Settings, Menu as MenuIcon, Package, ReceiptText, Search, ShieldCheck, Sparkles, Star, Ticket, UserCog, Users,
 } from 'lucide-react'
 import { Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
@@ -12,25 +12,22 @@ import { Sheet, SheetContent } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { signOut } from '@/services/api'
-import { useCol } from '@/hooks/useApi'
+import { useAreaSession } from '@/services/httpClient'
+import { useApiQuery, useCol, useSchedules } from '@/hooks/useApi'
+import { api } from '@/services/api'
 import { useStaff } from '@/stores/authStore'
 import { canSee, STAFF_NAV } from '@/constants/permissions'
 import { REQUEST_TYPE } from '@/constants'
 import { cn } from '@/utils/cn'
 import { dayjs, fmtTime } from '@/utils/format'
 
-const ICONS = { LayoutDashboard, Armchair, ClipboardList, ConciergeBell, CalendarDays, ReceiptText, ChefHat, ChartColumn, BookOpen, Package, Building2, Users, Ticket, Star, Sparkles, UserCog, ShieldCheck, CalendarClock }
+const ICONS = { History, Settings, LayoutDashboard, Armchair, ClipboardList, ConciergeBell, CalendarDays, ReceiptText, ChefHat, ChartColumn, BookOpen, Package, Building2, Users, Ticket, Star, Sparkles, UserCog, ShieldCheck, CalendarClock }
 const FULL_BLEED = new Set(['tables']) // trang tự quản lý lề và vùng cuộn
 
+/** Số đếm trên menu, máy chủ đếm bằng SQL (không tải danh sách); mục vai trò không được xem trả null. */
 function useNavCounts() {
-  const { data: reqs } = useCol('serviceRequests')
-  const { data: lines } = useCol('orderItems')
-  const { data: res } = useCol('reservations')
-  return {
-    service: reqs.filter((r) => r.status !== 'DONE').length + lines.filter((l) => l.status === 'READY').length,
-    kitchen: lines.filter((l) => l.status === 'PENDING' || l.status === 'COOKING').length,
-    reservations: res.filter((r) => r.status === 'PENDING').length,
-  }
+  const q = useApiQuery({ queryKey: ['db', 'navCounts'], queryFn: api.navCounts, refetchInterval: 10_000, retry: false })
+  return { service: q.data?.service ?? 0, kitchen: q.data?.kitchen ?? 0, reservations: q.data?.reservations ?? 0 }
 }
 
 function Sidebar({ visible, counts, user, onNavigate }) {
@@ -40,13 +37,13 @@ function Sidebar({ visible, counts, user, onNavigate }) {
       <div className="flex h-16 shrink-0 items-center px-5"><Logo tone="white" /></div>
       <nav aria-label="Menu nhân viên" className="no-scrollbar flex-1 overflow-y-auto px-3 pb-3">
         {[...new Set(visible.map((n) => n.group))].map((g) => (
-          <div key={g} className="mt-3 first:mt-0">
+          <div key={g} className="mt-2.5 first:mt-0">
             <p className="px-3 pb-1 text-s6 font-medium text-brand-100">{g}</p>
             <div className="space-y-0.5">
               {visible.filter((n) => n.group === g).map((n) => {
                 const Icon = ICONS[n.icon]
                 return (
-                  <NavLink key={n.path} to={`/staff/${n.path}`} onClick={onNavigate} className={({ isActive }) => cn('group flex h-10 items-center gap-3 rounded-control px-3 text-s4 font-medium no-underline transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white', isActive ? 'bg-white font-semibold text-brand-800' : 'text-white hover:bg-brand-800')}>
+                  <NavLink key={n.path} to={`/staff/${n.path}`} onClick={onNavigate} className={({ isActive }) => cn('group flex h-9 items-center gap-3 rounded-control px-3 text-s4 font-medium no-underline transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white', isActive ? 'bg-white font-semibold text-brand-800' : 'text-white hover:bg-brand-800')}>
                     {({ isActive }) => (
                       <>
                         <Icon size={18} aria-hidden="true" />
@@ -104,12 +101,13 @@ function Bell_({ canHandle }) {
 }
 
 export default function StaffLayout() {
+  const areaReady = useAreaSession('STAFF') // trang nhân viên chỉ dùng phiên nhân viên
   const { user, perms, can, loading } = useStaff()
   const nav = useNavigate()
   const { pathname } = useLocation()
   const counts = useNavCounts()
   const { data: tables } = useCol('tables')
-  const { data: schedules } = useCol('schedules')
+  const schedules = useSchedules(dayjs(), dayjs(), { enabled: !!user })
   const { data: shifts } = useCol('shifts')
   const [menu, setMenu] = useState(false)
   const [search, setSearch] = useState(false)
@@ -120,7 +118,7 @@ export default function StaffLayout() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  if (loading) return <PageLoader />
+  if (loading || !areaReady) return <PageLoader />
   if (!user) return <Navigate to="/staff/login" replace />
 
   const visible = STAFF_NAV.filter((n) => canSee(n, perms))
@@ -145,13 +143,17 @@ export default function StaffLayout() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b border-brand-100 bg-white px-3 lg:px-6">
           <Button variant="ghost" size="icon" aria-label="Mở menu" className="lg:hidden" onClick={() => setMenu(true)}><MenuIcon size={20} aria-hidden="true" /></Button>
-          <h1 className="text-s2 font-bold text-ink">{page?.label}</h1>
+          <nav aria-label="Vị trí" className="flex min-w-0 items-center gap-1.5 text-s5 text-ink-soft">
+            <span className="hidden sm:inline">{page?.group}</span>
+            <span aria-hidden="true" className="hidden sm:inline">›</span>
+            <span className="truncate font-semibold text-ink">{page?.label}</span>
+          </nav>
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
             {shift && <span className="hidden text-s5 text-ink-soft md:inline">{shift.name} · {shift.start}–{shift.end}</span>}
             <button type="button" onClick={() => setSearch(true)} className="flex h-9 cursor-pointer items-center gap-2 rounded-control border border-brand-200 px-3 text-s5 text-ink-soft transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-700">
               <Search size={15} className="text-brand-700" aria-hidden="true" /><span className="hidden sm:inline">Tìm nhanh</span><kbd className="hidden rounded bg-brand-100 px-1.5 text-s6 font-semibold text-brand-800 sm:inline">Ctrl K</kbd>
             </button>
-            <Bell_ canHandle={can('request:handle')} />
+            {can('request:handle') && <Bell_ canHandle />}
           </div>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">

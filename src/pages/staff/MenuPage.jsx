@@ -8,6 +8,7 @@ import ImageInput from '@/components/common/ImageInput'
 import { ItemThumb, PageHeader, RowActions, Toolbar } from '@/components/common/ui'
 import { TAG_TYPE, toOptions } from '@/constants'
 import { matches, money } from '@/utils/format'
+import * as R from '@/utils/rules'
 
 const PRICE_RANGES = [[0, 50000, 'Dưới 50.000đ'], [50000, 100000, '50.000–100.000đ'], [100000, 200000, '100.000–200.000đ'], [200000, Infinity, 'Trên 200.000đ']]
 
@@ -65,26 +66,28 @@ function ItemsTab() {
       {editing && (
         <FormModal title="món" value={editing} width={720} onClose={() => setEditing(null)} onSubmit={(v) => crud.save(editing, { ...v, recipe: v.recipe || [] })}>
           <div className="grid-2">
-            <Form.Item name="name" label="Tên món" rules={[{ required: true, message: 'Nhập tên món' }]}><Input maxLength={120} /></Form.Item>
+            <Form.Item name="name" label="Tên món" rules={[...R.name('Tên món', 120), { validator: (_, v) => (!v || !items.some((i) => i.id !== editing.id && i.name.trim().toLowerCase() === v.trim().toLowerCase()) ? Promise.resolve() : Promise.reject(new Error('Đã có món cùng tên'))) }]}><Input maxLength={120} /></Form.Item>
             <Form.Item name="categoryId" label="Danh mục" rules={[{ required: true, message: 'Chọn danh mục' }]}><Select options={cats.map((c) => ({ value: c.id, label: c.name }))} /></Form.Item>
-            <Form.Item name="price" label="Giá (đ)" rules={[{ required: true, message: 'Nhập giá' }]}><InputNumber min={0} step={5000} style={{ width: '100%' }} formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')} parser={(v) => v.replace(/\./g, '')} /></Form.Item>
-            <Form.Item name="prepMinutes" label="Thời gian làm (phút)"><InputNumber min={1} max={120} style={{ width: '100%' }} /></Form.Item>
+            <Form.Item name="price" label="Giá" rules={R.num('Giá', 1000, 100_000_000)}><InputNumber min={1000} step={5000} {...R.moneyInput} /></Form.Item>
+            <Form.Item name="prepMinutes" label="Thời gian làm" rules={R.num('Thời gian làm', 1, 240)}><InputNumber min={1} max={240} style={{ width: '100%' }} suffix="phút" /></Form.Item>
           </div>
           <Form.Item name="tagIds" label="Tag"><Select mode="multiple" options={tags.map((t) => ({ value: t.id, label: t.name }))} /></Form.Item>
-          <Form.Item name="description" label="Mô tả"><Input.TextArea rows={2} maxLength={500} /></Form.Item>
+          <Form.Item name="description" label="Mô tả" rules={R.text(500)}><Input.TextArea rows={2} maxLength={500} showCount /></Form.Item>
           <Form.Item name="image" label="Ảnh món"><ImageInput /></Form.Item>
-          <Form.Item label="Công thức">
-            <Form.List name="recipe">
-              {(fields, { add, remove }) => (
+          <Form.Item label="Công thức (bắt buộc: gọi món là trừ kho theo đây)" required>
+            <Form.List name="recipe" rules={[{ validator: (_, v) => (!v?.length ? Promise.reject(new Error('Món cần ít nhất một nguyên liệu'))
+              : new Set(v.map((l) => l?.ingredientId)).size < v.length ? Promise.reject(new Error('Một nguyên liệu chỉ ghi một dòng')) : Promise.resolve()) }]}>
+              {(fields, { add, remove }, { errors }) => (
                 <>
                   {fields.map(({ key, name }) => (
                     <Space key={key} align="baseline" style={{ display: 'flex' }}>
-                      <Form.Item name={[name, 'ingredientId']} rules={[{ required: true, message: 'Chọn' }]}><Select style={{ width: 220 }} placeholder="Nguyên liệu" options={ingredients.map((g) => ({ value: g.id, label: `${g.name} (${g.unit})` }))} /></Form.Item>
-                      <Form.Item name={[name, 'qty']} rules={[{ required: true, message: 'Nhập' }]}><InputNumber min={0.001} step={0.01} placeholder="Lượng" /></Form.Item>
+                      <Form.Item name={[name, 'ingredientId']} rules={[{ required: true, message: 'Chọn nguyên liệu' }]}><Select showSearch={{ optionFilterProp: 'label' }} style={{ width: 240 }} placeholder="Nguyên liệu" options={ingredients.map((g) => ({ value: g.id, label: `${g.name} (${g.unit})` }))} /></Form.Item>
+                      <Form.Item name={[name, 'qty']} rules={R.num('Lượng', 0.001, 100)}><InputNumber min={0.001} max={100} step={0.01} placeholder="Lượng mỗi suất" style={{ width: 150 }} /></Form.Item>
                       <Button type="text" danger aria-label="Bỏ dòng" icon={<Trash2 size={16} />} onClick={() => remove(name)} />
                     </Space>
                   ))}
                   <Button type="dashed" onClick={() => add()} icon={<Plus size={16} />}>Thêm nguyên liệu</Button>
+                  <Form.ErrorList errors={errors} />
                 </>
               )}
             </Form.List>
@@ -120,8 +123,8 @@ function CategoriesTab() {
       ].filter(Boolean)} />
       {editing && (
         <FormModal title="danh mục" value={editing} onClose={() => setEditing(null)} onSubmit={(v) => crud.save(editing, v)}>
-          <Form.Item name="name" label="Tên" rules={[{ required: true, message: 'Nhập tên' }]}><Input maxLength={60} /></Form.Item>
-          <Form.Item name="sortOrder" label="Thứ tự"><InputNumber min={1} /></Form.Item>
+          <Form.Item name="name" label="Tên" rules={[...R.name('Tên danh mục', 80), { validator: (_, v) => (!v || !cats.some((c) => c.id !== editing.id && c.name.trim().toLowerCase() === v.trim().toLowerCase()) ? Promise.resolve() : Promise.reject(new Error('Đã có danh mục cùng tên'))) }]}><Input maxLength={80} /></Form.Item>
+          <Form.Item name="sortOrder" label="Thứ tự hiển thị" rules={R.num('Thứ tự', 0, 999)}><InputNumber min={0} max={999} /></Form.Item>
           <Form.Item name="isActive" label="Hiện cho khách" valuePropName="checked"><Switch /></Form.Item>
         </FormModal>
       )}
@@ -154,8 +157,8 @@ function TagsTab() {
       ].filter(Boolean)} />
       {editing && (
         <FormModal title="tag" value={editing} onClose={() => setEditing(null)} onSubmit={(v) => crud.save(editing, v)}>
-          <Form.Item name="name" label="Tên" rules={[{ required: true, message: 'Nhập tên' }]}><Input maxLength={40} /></Form.Item>
-          <Form.Item name="type" label="Loại" rules={[{ required: true }]}><Select options={toOptions(TAG_TYPE)} /></Form.Item>
+          <Form.Item name="name" label="Tên" rules={[...R.name('Tên tag', 60), { validator: (_, v) => (!v || !tags.some((t) => t.id !== editing.id && t.name.trim().toLowerCase() === v.trim().toLowerCase()) ? Promise.resolve() : Promise.reject(new Error('Đã có tag cùng tên'))) }]}><Input maxLength={60} /></Form.Item>
+          <Form.Item name="type" label="Loại" rules={[{ required: true, message: 'Chọn loại' }]}><Select options={toOptions(TAG_TYPE)} /></Form.Item>
         </FormModal>
       )}
     </>

@@ -20,6 +20,9 @@ export const PERMISSION_GROUPS = [
     ['order:cancel_item', 'Hủy món trong đơn đang mở'],
     ['request:handle', 'Nhận và xử lý yêu cầu của khách'],
   ] },
+  { code: 'kitchen', name: 'Bếp', perms: [
+    ['kitchen:operate', 'Màn hình bếp: nhận món, báo xong, báo hết món'],
+  ] },
   { code: 'bill', name: 'Thanh toán', perms: [
     ['bill:view', 'Xem hóa đơn'],
     ['bill:pay', 'Thu tiền, in hóa đơn'],
@@ -36,14 +39,14 @@ export const PERMISSION_GROUPS = [
   ] },
   { code: 'staff', name: 'Nhân sự', perms: [
     ['staff:view', 'Xem nhân viên và lịch ca'],
-    ['staff:manage', 'Thêm, sửa, xóa nhân viên'],
+    ['staff:manage', 'Thêm, sửa nhân viên (xóa: chỉ Quản trị)'],
     ['schedule:manage', 'Xếp ca, gán khu vực'],
     ['schedule:view_own', 'Xem lịch làm của mình'],
   ] },
   { code: 'promo', name: 'Khuyến mãi và khách', perms: [
     ['voucher:manage', 'Thêm, sửa, xóa voucher'],
     ['customer:view', 'Xem khách hàng, điểm'],
-    ['review:moderate', 'Ẩn đánh giá vi phạm'],
+    ['review:moderate', 'Ẩn và trả lời đánh giá'],
   ] },
   { code: 'ai', name: 'Trợ lý AI', perms: [
     ['ai:view', 'Xem hội thoại, chỉ số'],
@@ -52,6 +55,8 @@ export const PERMISSION_GROUPS = [
   { code: 'system', name: 'Hệ thống', perms: [
     ['user:manage', 'Thêm, sửa, khóa tài khoản'],
     ['role:manage', 'Thêm, sửa vai trò và quyền'],
+    ['setting:manage', 'Sửa thông tin nhà hàng, tài khoản nhận tiền, quy định'],
+    ['audit:view', 'Xem nhật ký thao tác'],
   ] },
 ]
 
@@ -63,6 +68,7 @@ export const STAFF_NAV = [
   { path: 'dashboard', label: 'Tổng quan', icon: 'LayoutDashboard', group: 'Vận hành', any: ['dashboard:view'] },
   { path: 'tables', label: 'Sơ đồ bàn', icon: 'Armchair', group: 'Vận hành', any: ['table:view'] },
   { path: 'pos', label: 'Gọi món', icon: 'ClipboardList', group: 'Vận hành', any: ['order:create'] },
+  { path: 'kitchen', label: 'Bếp', icon: 'ChefHat', group: 'Vận hành', any: ['kitchen:operate'] },
   { path: 'service', label: 'Yêu cầu của khách', icon: 'ConciergeBell', group: 'Vận hành', any: ['request:handle'] },
   { path: 'reservations', label: 'Đặt bàn', icon: 'CalendarDays', group: 'Vận hành', any: ['reservation:view'] },
   { path: 'bills', label: 'Hóa đơn', icon: 'ReceiptText', group: 'Vận hành', any: ['bill:view'] },
@@ -76,6 +82,8 @@ export const STAFF_NAV = [
   { path: 'ai', label: 'Trợ lý AI', icon: 'Sparkles', group: 'Quản lý', any: ['ai:view'] },
   { path: 'users', label: 'Người dùng', icon: 'UserCog', group: 'Hệ thống', any: ['user:manage'] },
   { path: 'roles', label: 'Vai trò và quyền', icon: 'ShieldCheck', group: 'Hệ thống', any: ['role:manage'] },
+  { path: 'settings', label: 'Cài đặt nhà hàng', icon: 'Settings', group: 'Hệ thống', any: ['setting:manage'] },
+  { path: 'audit', label: 'Nhật ký thao tác', icon: 'History', group: 'Hệ thống', any: ['audit:view'] },
   { path: 'my-schedule', label: 'Lịch làm của tôi', icon: 'CalendarClock', group: 'Cá nhân', any: ['schedule:view_own'] },
 ]
 
