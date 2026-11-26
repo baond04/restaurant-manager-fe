@@ -1,4 +1,4 @@
-import { Button, Empty, Input, InputNumber, Popconfirm, Select, Space } from 'antd'
+import { AutoComplete, Button, Empty, Input, InputNumber, Modal, Select, Space } from 'antd'
 import { Search, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -18,12 +18,13 @@ export default function PosPage() {
   const { data: tables } = useCol('tables')
   const { data: areas } = useCol('areas')
   const { data: floors } = useCol('floors')
-  const { data: orders } = useCol('orders')
-  const { data: lines } = useCol('orderItems')
+  const { data: orders } = useCol('activeOrders')
+  const { data: lines } = useCol('activeLines')
   const itemMap = byId(items)
   const [cat, setCat] = useState(0)
   const [q, setQ] = useState('')
   const [cart, setCart] = useState([])
+  const [cancelling, setCancelling] = useState(null) // { line, reason }
   const tableParam = params.get('table')
   const target = tableParam === 'takeaway' ? 'takeaway' : tableParam ? +tableParam : null
   const order = typeof target === 'number' ? orders.find((o) => o.tableId === target && o.status === 'OPEN') : null
@@ -78,10 +79,8 @@ export default function PosPage() {
                   <span>{l.qty} × {itemMap[l.itemId]?.name}</span>
                   <Space size={4}>
                     <StatusTag map={ITEM_STATUS} value={l.status} />
-                    {l.status === 'PENDING' && can('order:cancel_item') && (
-                      <Popconfirm title="Hủy món này?" okText="Hủy món" cancelText="Không" onConfirm={() => run(() => api.cancelOrderItem(l.id), 'Đã hủy món')}>
-                        <Button type="text" size="small" danger aria-label="Hủy món" icon={<Trash2 size={16} />} />
-                      </Popconfirm>
+                    {l.status !== 'CANCELLED' && can('order:cancel_item') && (
+                      <Button type="text" size="small" danger aria-label="Hủy món" icon={<Trash2 size={16} />} onClick={() => setCancelling({ line: l, reason: '' })} />
                     )}
                   </Space>
                 </div>
@@ -105,6 +104,15 @@ export default function PosPage() {
           <Button type="primary" block size="large" icon={<Send size={16} />} disabled={!cart.length || !target} loading={run.pending} onClick={send}>Gửi món</Button>
         </aside>
       </div>
+      {cancelling && (
+        <Modal open title={`Hủy ${cancelling.line.qty} × ${itemMap[cancelling.line.itemId]?.name}`} okText="Hủy món" cancelText="Đóng" okButtonProps={{ danger: true, disabled: !cancelling.reason.trim() }}
+          confirmLoading={run.pending} onCancel={() => setCancelling(null)}
+          onOk={() => run(() => api.cancelOrderItem(cancelling.line.id, cancelling.reason.trim()), 'Đã hủy món').then(() => setCancelling(null), () => {})}>
+          <p className="muted">{cancelling.line.status === 'PENDING' ? 'Bếp chưa nấu: nguyên liệu được hoàn lại kho.' : 'Bếp đã nấu: nguyên liệu ghi vào hao hụt, không hoàn kho.'}</p>
+          <AutoComplete style={{ width: '100%' }} value={cancelling.reason} onChange={(reason) => setCancelling((c) => ({ ...c, reason }))} placeholder="Lý do hủy (bắt buộc)"
+            options={['Khách đổi món', 'Khách gọi nhầm', 'Bếp hết nguyên liệu', 'Món ra quá lâu', 'Món lỗi'].map((value) => ({ value }))} />
+        </Modal>
+      )}
     </>
   )
 }

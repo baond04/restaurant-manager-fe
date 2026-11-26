@@ -336,3 +336,78 @@ button { font: inherit; color: inherit; }
   .bill-print { position: absolute; left: 0; top: 0; width: 100%; }
   .no-print { display: none !important; }
 }
+
+/* Hóa đơn 80 mm (in nhiệt): giấy hẹp, chữ đơn sắc; in thì chỉ ra phần hóa đơn */
+.invoice-80 { max-width: 80mm; margin: 0 auto; }
+.invoice-paper { background: #fff; color: #000; padding: 12px 10px; font: 12px/1.45 'Be Vietnam Pro', Arial, sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.invoice-paper hr { border: 0; border-top: 1px dashed #000; margin: 8px 0; }
+.invoice-paper table { width: 100%; border-collapse: collapse; }
+.invoice-paper td, .invoice-paper th { padding: 2px 0; vertical-align: top; }
+.invoice-paper .muted { color: #555; font-size: 11px; }
+.invoice-paper .row-between { display: flex; justify-content: space-between; gap: 8px; }
+.invoice-print-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 12px; padding: 10px; border: 0; border-radius: 8px; background: #c2410c; color: #fff; font-weight: 600; cursor: pointer; }
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  .invoice-paper { box-shadow: none; width: 80mm; }
+}
+
+/* Màn hình bếp: ba cột trạng thái, xuống một cột trên điện thoại */
+.kitchen-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.kitchen-col h2 { font-size: 16px; margin-bottom: 8px; }
+.kitchen-card { background: #fff; border: 1px solid #f0f0f0; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+.kitchen-card.late { border-color: #ff4d4f; background: #fff1f0; }
+.kitchen-note { margin-top: 4px; font-weight: 600; color: #ad4e00; }
+@media (max-width: 900px) { .kitchen-board { grid-template-columns: 1fr; } }
+
+/* Danh sách phân trang theo con trỏ: nút "Xem thêm" */
+.load-more { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 0; }
+
+/* --- Xem lại hội thoại trợ lý (trang AI) */
+.chat-log { display: flex; flex-direction: column; gap: 10px; }
+.chat-msg { max-width: 88%; padding: 8px 12px; border-radius: 12px; background: var(--sunken); border: 1px solid var(--line); }
+.chat-msg p { margin: 0 0 4px; white-space: pre-line; }
+.chat-msg span { font-size: 12px; }
+.chat-msg.me { align-self: flex-end; background: var(--tint); border-color: #fed7aa; }
+
+/* --- Trang cài đặt */
+.settings-section { margin-bottom: 16px; padding: 20px 24px 4px; }
+.settings-section .card-title { font-size: 15px; margin-bottom: 16px; }
+@media (max-width: 760px) { .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); } }
+
+
+/* --- Làm đẹp chung cho trang nhân viên (đè lên kiểu cũ ở trên) */
+.page-head { margin-bottom: 20px; }
+.page-head h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.card { border-radius: 12px; border-color: #f3e8de; box-shadow: 0 1px 2px rgb(154 52 18 / .04); }
+.card-title { font-size: 15px; font-weight: 700; }
+.stats { gap: 12px; padding-bottom: 0; border-bottom: 0; margin-bottom: 20px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.stat { background: #fff; border: 1px solid #f3e8de; border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 2px rgb(154 52 18 / .04); }
+.stat-label { font-size: 13px; font-weight: 500; }
+.stat-value { font-size: 24px; font-weight: 700; color: var(--ink); }
+.main .toolbar { background: #fff7ed; border: 1px solid #fde4cc; border-radius: 12px; padding: 10px 12px; }
+.main .ant-tabs .toolbar { margin-top: 4px; }
+.main .ant-table-wrapper { border: 1px solid #f3e8de; border-radius: 12px; overflow: hidden; background: #fff; }
+.main .ant-table-wrapper .ant-table-thead > tr > th { background: #fffaf5; font-weight: 600; color: var(--ink-2); }
+.main .ant-table-wrapper .ant-table-pagination { padding: 0 12px; }
+.main .card .ant-table-wrapper, .main .ant-drawer .ant-table-wrapper, .main .ant-modal .ant-table-wrapper { border: 0; border-radius: 0; }
+.load-more { background: transparent; }
+.grid-2 > .card, .grid-2 > div > .card { height: 100%; }
+
+/* Màn hình bếp: mỗi cột một nền, thẻ món rõ hơn */
+.kitchen-col { background: #fffaf5; border: 1px solid #f3e8de; border-radius: 14px; padding: 12px; min-height: 240px; }
+.kitchen-col h2 { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; font-weight: 700; padding: 2px 4px 10px; }
+.kitchen-card { border-color: #f3e8de; box-shadow: 0 1px 2px rgb(154 52 18 / .06); }
+.kitchen-card.late { border-color: #f87171; background: #fef2f2; }
+
+/* Gọi món: thẻ món và giỏ */
+.menu-card { border-radius: 12px; border-color: #f3e8de; }
+.menu-card .thumb, .menu-card img { height: 110px; }
+.menu-card-body span:first-child { font-weight: 600; }
+.order-panel { border-radius: 14px; }
+.cart-line { border-bottom-color: #f3e8de; }
+
+/* Thanh lọc: CSS của antd nằm ngoài @layer nên thắng lớp legacy, phải dùng !important để ô tìm không chiếm cả dòng */
+.toolbar > .ant-input-affix-wrapper { width: 260px !important; flex: 0 1 260px; }
+.toolbar > .ant-select { min-width: 150px !important; }
+.toolbar > .ant-picker-range { width: 260px; }
+@media (max-width: 640px) { .toolbar > .ant-input-affix-wrapper, .toolbar > .ant-select, .toolbar > .ant-picker { width: 100% !important; flex: 1 1 100%; } }

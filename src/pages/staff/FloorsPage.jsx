@@ -1,5 +1,5 @@
-import { Button, Form, Input, InputNumber, Modal, QRCode, Select, Switch, Table, Tag, Tooltip } from 'antd'
-import { Layers, Plus, QrCode, RefreshCw, Search } from 'lucide-react'
+import { Button, Form, Input, InputNumber, Select, Switch, Table, Tag, Tooltip } from 'antd'
+import { Layers, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '@/services/api'
 import { useCol } from '@/hooks/useApi'
@@ -7,6 +7,7 @@ import FormModal, { useCrud } from '@/components/common/FormModal'
 import { PageHeader, RowActions, StatusTag, Toolbar } from '@/components/common/ui'
 import { AREA_TYPE, SEAT_FILTERS, seatBucket, TABLE_STATUS, toOptions } from '@/constants'
 import { matches, money } from '@/utils/format'
+import * as R from '@/utils/rules'
 
 export default function FloorsPage() {
   const { data: floors } = useCol('floors')
@@ -57,8 +58,8 @@ export default function FloorsPage() {
 
       {editFloor && (
         <FormModal title="tầng" value={editFloor} onClose={() => setEditFloor(null)} onSubmit={(v) => floorCrud.save(editFloor, v)}>
-          <Form.Item name="name" label="Tên" rules={[{ required: true, message: 'Nhập tên' }]}><Input placeholder="Tầng 4" /></Form.Item>
-          <Form.Item name="level" label="Thứ tự tầng" rules={[{ required: true }]}><InputNumber min={0} /></Form.Item>
+          <Form.Item name="name" label="Tên" rules={R.name('Tên tầng', 60)}><Input placeholder="Tầng 4" maxLength={60} /></Form.Item>
+          <Form.Item name="level" label="Thứ tự tầng" rules={R.num('Thứ tự tầng', -5, 100)}><InputNumber min={-5} max={100} /></Form.Item>
           <Form.Item name="isActive" label="Đang dùng" valuePropName="checked"><Switch /></Form.Item>
         </FormModal>
       )}
@@ -67,8 +68,8 @@ export default function FloorsPage() {
           {(form) => (
             <>
               <div className="grid-2">
-                <Form.Item name="name" label="Tên" rules={[{ required: true, message: 'Nhập tên' }]}><Input /></Form.Item>
-                <Form.Item name="floorId" label="Tầng" rules={[{ required: true }]}><Select options={floors.map((f) => ({ value: f.id, label: f.name }))} /></Form.Item>
+                <Form.Item name="name" label="Tên" rules={R.name('Tên khu vực', 60)}><Input maxLength={60} /></Form.Item>
+                <Form.Item name="floorId" label="Tầng" rules={[{ required: true, message: 'Chọn tầng' }]}><Select options={floors.map((f) => ({ value: f.id, label: f.name }))} /></Form.Item>
                 <Form.Item name="type" label="Loại" rules={[{ required: true }]}>
                   <Select options={toOptions(AREA_TYPE)} onChange={(t) => t !== 'VIP_ROOM' && form.setFieldsValue({ serviceFeePercent: 0, minSpend: 0 })} />
                 </Form.Item>
@@ -77,8 +78,8 @@ export default function FloorsPage() {
               <Form.Item noStyle shouldUpdate={(a, b) => a.type !== b.type}>
                 {({ getFieldValue }) => getFieldValue('type') === 'VIP_ROOM' && (
                   <div className="grid-2">
-                    <Form.Item name="serviceFeePercent" label="Phụ thu (%)"><InputNumber min={0} max={30} style={{ width: '100%' }} /></Form.Item>
-                    <Form.Item name="minSpend" label="Chi tối thiểu (đ)"><InputNumber min={0} step={500000} style={{ width: '100%' }} /></Form.Item>
+                    <Form.Item name="serviceFeePercent" label="Phụ thu" rules={R.num('Phụ thu', 0, 30)}><InputNumber min={0} max={30} style={{ width: '100%' }} suffix="%" /></Form.Item>
+                    <Form.Item name="minSpend" label="Chi tối thiểu" rules={R.num('Chi tối thiểu', 0, 1_000_000_000)}><InputNumber min={0} step={500000} {...R.moneyInput} /></Form.Item>
                   </div>
                 )}
               </Form.Item>
@@ -99,7 +100,6 @@ function AreaTables({ area }) {
   const [status, setStatus] = useState()
   const [editing, setEditing] = useState(null)
   const [bulk, setBulk] = useState(null)
-  const [qr, setQr] = useState(null)
   const rows = all.filter((t) => t.areaId === area.id && matches(q, t.code) && (!seats || seatBucket(t.seats) === seats) && (!status || t.status === status))
   return (
     <>
@@ -116,15 +116,15 @@ function AreaTables({ area }) {
         { title: 'Số chỗ', dataIndex: 'seats', className: 'num', sorter: (a, b) => a.seats - b.seats },
         { title: 'Trạng thái', dataIndex: 'status', render: (v) => <StatusTag map={TABLE_STATUS} value={v} /> },
         { title: 'Đang dùng', dataIndex: 'isActive', render: (v, t) => <Switch size="small" checked={v} aria-label="Đang dùng" onChange={(on) => crud.save(t, { isActive: on, status: on ? 'AVAILABLE' : 'DISABLED' })} disabled={t.status === 'OCCUPIED'} /> },
-        { title: '', width: 130, render: (_, t) => <RowActions onEdit={() => setEditing(t)} onDelete={() => crud.remove(t.id)}
-          extra={<Tooltip title="Mã QR"><Button type="text" size="small" aria-label="Mã QR" icon={<QrCode size={16} />} onClick={() => setQr(t)} /></Tooltip>} /> },
+        { title: '', width: 100, render: (_, t) => <RowActions onEdit={() => setEditing(t)} onDelete={() => crud.remove(t.id)} /> },
       ]} />
       {editing && (
-        <FormModal title="bàn" value={editing} onClose={() => setEditing(null)} onSubmit={(v, isNew) => crud.save(editing, isNew ? { ...v, qrToken: Math.random().toString(36).slice(2, 12) } : v)}>
+        <FormModal title="bàn" value={editing} onClose={() => setEditing(null)} onSubmit={(v) => crud.save(editing, v)}>
           <div className="grid-2">
-            <Form.Item name="code" label="Mã bàn" rules={[{ required: true, message: 'Nhập mã' }]}><Input /></Form.Item>
-            <Form.Item name="seats" label="Số chỗ" rules={[{ required: true }]}><InputNumber min={1} max={40} style={{ width: '100%' }} /></Form.Item>
-            <Form.Item name="areaId" label="Khu vực"><Select options={areas.map((a) => ({ value: a.id, label: a.name }))} /></Form.Item>
+            <Form.Item name="code" label="Mã bàn" normalize={(v) => v?.toUpperCase()} rules={[...R.code('mã bàn', /^[A-Za-z0-9-]{1,10}$/, 'Tối đa 10 ký tự: chữ không dấu, số, dấu gạch'),
+              { validator: (_, v) => (!v || !all.some((t) => t.id !== editing.id && t.code.toUpperCase() === v.toUpperCase()) ? Promise.resolve() : Promise.reject(new Error('Mã bàn đã tồn tại'))) }]}><Input maxLength={10} placeholder="A01" /></Form.Item>
+            <Form.Item name="seats" label="Số chỗ" rules={R.num('Số chỗ', 1, 40)}><InputNumber min={1} max={40} style={{ width: '100%' }} /></Form.Item>
+            <Form.Item name="areaId" label="Khu vực" rules={[{ required: true, message: 'Chọn khu vực' }]}><Select options={areas.map((a) => ({ value: a.id, label: a.name }))} /></Form.Item>
           </div>
         </FormModal>
       )}
@@ -133,10 +133,10 @@ function AreaTables({ area }) {
           {(form) => (
             <>
               <div className="grid-2">
-                <Form.Item name="prefix" label="Tiền tố" rules={[{ required: true, message: 'Ví dụ A' }]}><Input placeholder="A" /></Form.Item>
-                <Form.Item name="from" label="Bắt đầu từ số"><InputNumber min={1} style={{ width: '100%' }} /></Form.Item>
-                <Form.Item name="count" label="Số bàn"><InputNumber min={1} max={50} style={{ width: '100%' }} /></Form.Item>
-                <Form.Item name="seats" label="Số chỗ mỗi bàn"><InputNumber min={1} max={40} style={{ width: '100%' }} /></Form.Item>
+                <Form.Item name="prefix" label="Tiền tố" normalize={(v) => v?.toUpperCase()} rules={R.code('tiền tố', /^[A-Za-z0-9-]{1,6}$/, 'Tối đa 6 ký tự không dấu, ví dụ A')}><Input placeholder="A" maxLength={6} /></Form.Item>
+                <Form.Item name="from" label="Bắt đầu từ số" rules={R.num('Số bắt đầu', 1, 999)}><InputNumber min={1} max={999} style={{ width: '100%' }} /></Form.Item>
+                <Form.Item name="count" label="Số bàn" rules={R.num('Số bàn', 1, 50)}><InputNumber min={1} max={50} style={{ width: '100%' }} /></Form.Item>
+                <Form.Item name="seats" label="Số chỗ mỗi bàn" rules={R.num('Số chỗ', 1, 40)}><InputNumber min={1} max={40} style={{ width: '100%' }} /></Form.Item>
               </div>
               <Form.Item noStyle shouldUpdate>
                 {() => {
@@ -148,14 +148,6 @@ function AreaTables({ area }) {
           )}
         </FormModal>
       )}
-      <Modal open={!!qr} title={qr && `Mã QR bàn ${qr.code}`} footer={null} onCancel={() => setQr(null)} width={320}>
-        {qr && (
-          <div style={{ textAlign: 'center' }}>
-            <QRCode value={`${window.location.origin}/t/${all.find((t) => t.id === qr.id)?.qrToken}`} size={200} style={{ margin: '0 auto 12px' }} />
-            <Button icon={<RefreshCw size={16} />} onClick={() => crud.run(() => api.regenerateQr(qr.id), 'Đã đổi mã QR, mã cũ hết hiệu lực')}>Đổi mã QR</Button>
-          </div>
-        )}
-      </Modal>
     </>
   )
 }

@@ -13,7 +13,7 @@ const SUGGESTIONS = ['Gợi ý món cho 4 người, không ăn cay', 'Có món c
 
 /**
  * Trợ lý chỉ hỏi đáp, không tự đặt bàn hay gọi món. Việc web đã có thì đưa nút dẫn sang trang đó (bảng ý định → điều hướng, báo cáo mục 3.7).
- * Ở trang gọi món tại bàn (có onAdd), khách bấm "Thêm" để đưa món vào giỏ và vẫn tự bấm gửi món.
+ * Món được gợi ý: "Xem" mở trang chi tiết, "Thêm" đưa vào giỏ (onAdd); khách vẫn tự gửi giỏ, trợ lý không tự gọi món.
  */
 function actionsFor(res) {
   const people = res.constraints?.party_size
@@ -65,9 +65,8 @@ export default function ChatWidget({ open, onClose, onAdd }) {
                 <div key={it.id} className="mt-2 flex items-center gap-3 border-t border-brand-100 pt-2">
                   <DishPhoto src={it.image} className="size-11 shrink-0 rounded-lg" />
                   <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{it.name}</span><Money value={it.price} className="text-s5 text-brand-700" /></span>
-                  {onAdd
-                    ? <Button size="sm" variant="secondary" onClick={() => add(i, it)}><Plus size={14} aria-hidden="true" />Thêm</Button>
-                    : <Button size="sm" variant="ghost" asChild><Link to={`/menu?q=${encodeURIComponent(it.name)}`} onClick={onClose}><Eye size={14} aria-hidden="true" />Xem</Link></Button>}
+                  <Button size="sm" variant="ghost" asChild><Link to={`/menu/${it.id}`} onClick={onClose}><Eye size={14} aria-hidden="true" />Xem</Link></Button>
+                  {onAdd && <Button size="sm" variant="secondary" onClick={() => add(i, it)} aria-label={`Thêm ${it.name} vào giỏ`}><Plus size={14} aria-hidden="true" />Thêm</Button>}
                 </div>
               ))}
               {m.actions?.length > 0 && (

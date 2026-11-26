@@ -79,3 +79,14 @@ export function ItemThumb({ item, size = 48 }) {
     ? <img className="thumb" src={item.image} alt="" width={size} height={size} />
     : <span className="thumb thumb-empty" style={{ width: size, height: size }} aria-hidden="true">{item?.name?.[0]}</span>
 }
+
+/** Nút "Xem thêm" dưới danh sách phân trang theo con trỏ (đi cùng usePaged); hết dữ liệu thì chỉ báo đã hiện đủ. */
+export function LoadMore({ page, unit = 'dòng' }) {
+  if (page.isLoading || !page.rows.length) return null
+  return (
+    <div className="load-more">
+      <span className="muted">Đã hiện {page.rows.length} {unit}{page.hasMore ? '' : ' (hết)'}</span>
+      {page.hasMore && <Button onClick={page.loadMore} loading={page.loadingMore}>Xem thêm</Button>}
+    </div>
+  )
+}

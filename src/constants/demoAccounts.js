@@ -1,4 +1,4 @@
-// Tài khoản có trong dữ liệu demo của BE (db/demo/V2__demo_seed.sql), mật khẩu 123456. Chỉ hiện ở chế độ dev để chọn nhanh khi trình bày.
+// KHÔNG còn dùng: trang đăng nhập đã bỏ ô "Tài khoản demo" (B13 trong docs/plans/KE_HOACH_HOAN_THIEN_FE_BE.md). Mật khẩu demo nay là Nhahang@2026.
 export const DEMO_PASSWORD = '123456'
 export const DEMO_STAFF = import.meta.env.DEV ? [
   { email: 'thong.admin0@nhahang.vn', label: 'Admin Hệ Thống · Quản trị' },

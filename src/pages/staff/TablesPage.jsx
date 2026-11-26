@@ -4,10 +4,10 @@ import { Sheet, SheetContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { PageLoader } from '@/components/data/EmptyState'
-import { useCol } from '@/hooks/useApi'
+import { useCol, useTodayReservations } from '@/hooks/useApi'
 import { REQUEST_TYPE, SEAT_FILTERS, seatBucket, TABLE_STATUS } from '@/constants'
 import { cn } from '@/utils/cn'
-import { dayjs, fmtTime, matches, minutesSince } from '@/utils/format'
+import { dayjs, fmtTime, matches, since } from '@/utils/format'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import FloorMap from '@/pages/staff/components/FloorMap'
 import TablePanel from '@/pages/staff/components/TablePanel'
@@ -24,9 +24,9 @@ export default function TablesPage() {
   const { data: floors } = useCol('floors')
   const { data: areas } = useCol('areas')
   const { data: tables, isLoading } = useCol('tables')
-  const { data: orders } = useCol('orders')
+  const { data: orders } = useCol('activeOrders')
   const { data: reqs } = useCol('serviceRequests')
-  const { data: reservations } = useCol('reservations')
+  const reservations = useTodayReservations()
   const wide = useMediaQuery('(min-width: 1280px)')
   // Bộ lọc nằm trên URL: tải lại hoặc gửi link vẫn giữ nguyên (plan mục 3.3).
   const [sp, setSp] = useSearchParams()
@@ -50,7 +50,7 @@ export default function TablesPage() {
     const o = orders.find((x) => x.tableId === t.id && x.status === 'OPEN')
     const res = t.status === 'RESERVED' && todayRes.find((r) => r.tableIds.includes(t.id))
     return {
-      line2: o ? `${minutesSince(o.openedAt)}'` : res ? fmtTime(res.time) : `${t.seats} chỗ`,
+      line2: o ? since(o.openedAt, true) : res ? fmtTime(res.time) : `${t.seats} chỗ`,
       alert: openReqs.some((r) => r.tableId === t.id),
       dim: (status && t.status !== status) || (seats && seatBucket(t.seats) !== Number(seats)) || (q && !matches(q, t.code)),
     }
@@ -60,6 +60,7 @@ export default function TablesPage() {
 
   return (
     <div className="flex h-full min-w-0 font-sans">
+      <h1 className="sr-only">Sơ đồ bàn</h1>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-brand-100 bg-white px-4 py-3 lg:px-6">
           <div role="tablist" aria-label="Tầng" className="flex gap-1 rounded-control bg-brand-100 p-1">
@@ -92,7 +93,7 @@ export default function TablesPage() {
           </div>
         </div>
         <div className="dot-grid min-h-0 flex-1 overflow-auto bg-brand-50 p-4 lg:p-6">
-          <FloorMap areas={floorAreas} tables={floorTables} selectedId={selected?.id} onSelect={(id) => set({ table: id, floor: floorId })} info={info} />
+          <FloorMap floorName={activeFloors.find((f) => f.id === floorId)?.name} tables={floorTables} selectedId={selected?.id} onSelect={(id) => set({ table: id, floor: floorId })} info={info} />
         </div>
       </div>
 
@@ -123,7 +124,7 @@ function TodayPanel({ reservations, requests, tables, onPick }) {
             <button key={r.id} type="button" className={row} onClick={() => onPick(r.tableId)}>
               <span className="flex h-9 min-w-12 items-center justify-center rounded-lg bg-brand-700 px-2 text-s5 font-bold text-white tabular-nums">{code(r.tableId)}</span>
               <span className="flex-1 text-s4 font-medium text-ink">{REQUEST_TYPE[r.type]}</span>
-              <span className="text-s5 text-ink-soft tabular-nums">{minutesSince(r.createdAt)}'</span>
+              <span className="text-s5 text-ink-soft tabular-nums">{since(r.createdAt, true)}</span>
             </button>
           ))}
         </div>

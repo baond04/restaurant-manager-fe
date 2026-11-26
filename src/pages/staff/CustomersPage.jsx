@@ -1,12 +1,15 @@
-import { Button, DatePicker, Descriptions, Drawer, Input, Rate, Select, Table, Tabs, Tag } from 'antd'
+import { Button, DatePicker, Descriptions, Drawer, Input, Modal, Rate, Select, Table, Tabs, Tag } from 'antd'
 import { Search } from 'lucide-react'
 import { useState } from 'react'
-import { byId, useCol } from '@/hooks/useApi'
+import { byId, useCol, usePaged, useRun } from '@/hooks/useApi'
+import { useDebounced } from '@/hooks/useDebounced'
+import { dayRange } from '@/utils/range'
+import { api } from '@/services/api'
 import { useStaff } from '@/stores/authStore'
 import { useCrud } from '@/components/common/FormModal'
-import { PageHeader, RowActions, StatusTag, Toolbar } from '@/components/common/ui'
+import { LoadMore, PageHeader, RowActions, StatusTag, Toolbar } from '@/components/common/ui'
 import { ACCOUNT_STATUS, toOptions } from '@/constants'
-import { fmtDate, fmtDateTime, inRange, matches, money } from '@/utils/format'
+import { fmtDate, fmtDateTime, money } from '@/utils/format'
 
 export const TIERS = { GOLD: ['Vàng', 'gold'], SILVER: ['Bạc', 'default'], BRONZE: ['Đồng', 'orange'] }
 export const tierOf = (points) => (points >= 500 ? 'GOLD' : points >= 200 ? 'SILVER' : 'BRONZE')
@@ -24,20 +27,14 @@ export default function CustomersPage() {
   )
 }
 
+/** Khách hàng: lọc ở máy chủ, lượt ăn và tổng chi tính bằng SQL, tải từng trang (phân trang theo con trỏ). */
 function CustomersTab() {
-  const { data: users, isLoading } = useCol('users')
-  const { data: orders } = useCol('orders')
-  const { data: bills } = useCol('bills')
   const [q, setQ] = useState('')
   const [tier, setTier] = useState()
   const [status, setStatus] = useState()
   const [range, setRange] = useState(null)
   const [detail, setDetail] = useState(null)
-  const billByOrder = Object.fromEntries(bills.filter((b) => b.status === 'PAID').map((b) => [b.orderId, b]))
-  const rows = users.filter((u) => u.kind === 'CUSTOMER').map((u) => {
-    const os = orders.filter((o) => o.customerId === u.id && billByOrder[o.id])
-    return { ...u, visits: os.length, spend: os.reduce((s, o) => s + billByOrder[o.id].total, 0), orders: os }
-  }).filter((u) => matches(q, u.fullName, u.phone, u.email) && (!tier || tierOf(u.points) === tier) && (!status || u.status === status) && inRange(u.createdAt, range))
+  const page = usePaged('customers', { q: useDebounced(q.trim()), tier, status, ...dayRange(range) })
 
   return (
     <>
@@ -47,16 +44,17 @@ function CustomersTab() {
         <Select allowClear placeholder="Tài khoản" value={status} onChange={setStatus} options={toOptions(ACCOUNT_STATUS)} />
         <DatePicker.RangePicker value={range} onChange={setRange} format="DD/MM/YYYY" placeholder={['Đăng ký từ', 'đến']} />
       </Toolbar>
-      <Table rowKey="id" loading={isLoading} dataSource={rows} scroll={{ x: 900 }} rowClassName="clickable-row" onRow={(u) => ({ onClick: () => setDetail(u) })} pagination={{ hideOnSinglePage: true, pageSize: 10, showTotal: (n) => `${n} khách` }} columns={[
-        { title: 'Họ tên', dataIndex: 'fullName', render: (v) => <b>{v}</b>, sorter: (a, b) => a.fullName.localeCompare(b.fullName) },
+      <Table rowKey="id" loading={page.isLoading} dataSource={page.rows} scroll={{ x: 900 }} rowClassName="clickable-row" onRow={(u) => ({ onClick: () => setDetail(u) })} pagination={false} columns={[
+        { title: 'Họ tên', dataIndex: 'fullName', render: (v) => <b>{v}</b> },
         { title: 'Điện thoại', dataIndex: 'phone' },
         { title: 'Hạng', render: (_, u) => <StatusTag map={TIERS} value={tierOf(u.points)} /> },
-        { title: 'Điểm', dataIndex: 'points', className: 'num', sorter: (a, b) => a.points - b.points },
-        { title: 'Lượt ăn', dataIndex: 'visits', className: 'num', sorter: (a, b) => a.visits - b.visits },
-        { title: 'Tổng chi', dataIndex: 'spend', className: 'num', render: money, sorter: (a, b) => a.spend - b.spend },
-        { title: 'Đăng ký', dataIndex: 'createdAt', render: fmtDate, sorter: (a, b) => a.createdAt.localeCompare(b.createdAt) },
+        { title: 'Điểm', dataIndex: 'points', className: 'num' },
+        { title: 'Lượt ăn', dataIndex: 'visits', className: 'num' },
+        { title: 'Tổng chi', dataIndex: 'spend', className: 'num', render: money },
+        { title: 'Đăng ký', dataIndex: 'createdAt', render: fmtDate },
         { title: 'Tài khoản', dataIndex: 'status', render: (v) => <StatusTag map={ACCOUNT_STATUS} value={v} /> },
       ]} />
+      <LoadMore page={page} unit="khách" />
       <Drawer open={!!detail} onClose={() => setDetail(null)} title={detail?.fullName} size={480}>
         {detail && (
           <>
@@ -64,10 +62,7 @@ function CustomersTab() {
               { label: 'Email', children: detail.email }, { label: 'Điện thoại', children: detail.phone },
               { label: 'Điểm', children: `${detail.points} (${TIERS[tierOf(detail.points)][0]})` }, { label: 'Tổng chi', children: money(detail.spend) },
             ]} />
-            <Table size="small" rowKey="id" style={{ marginTop: 12 }} dataSource={[...detail.orders].reverse()} pagination={{ hideOnSinglePage: true, pageSize: 8 }} columns={[
-              { title: 'Ngày', dataIndex: 'openedAt', render: fmtDateTime },
-              { title: 'Hóa đơn', className: 'num', render: (_, o) => money(billByOrder[o.id]?.total) },
-            ]} />
+            <CustomerBills customerId={detail.id} />
           </>
         )}
       </Drawer>
@@ -75,19 +70,34 @@ function CustomersTab() {
   )
 }
 
+/** Hóa đơn đã thanh toán của một khách, mới nhất trước. */
+function CustomerBills({ customerId }) {
+  const page = usePaged('bills', { customerId, status: 'PAID' }, { limit: 8 })
+  return (
+    <>
+      <Table size="small" rowKey="id" style={{ marginTop: 12 }} loading={page.isLoading} dataSource={page.rows} pagination={false} columns={[
+        { title: 'Ngày', dataIndex: 'paidAt', render: fmtDateTime },
+        { title: 'Số hóa đơn', dataIndex: 'billNo' },
+        { title: 'Tổng', dataIndex: 'total', className: 'num', render: money },
+      ]} />
+      <LoadMore page={page} unit="hóa đơn" />
+    </>
+  )
+}
+
+/** Đánh giá: lọc ở máy chủ, mới nhất trước, tải từng trang (phân trang theo con trỏ). */
 function ReviewsTab() {
-  const { data: reviews, isLoading } = useCol('reviews')
   const { data: itemsList } = useCol('items')
   const items = byId(itemsList)
-  const users = byId(useCol('users').data)
   const crud = useCrud('reviews', 'đánh giá')
+  const run = useRun()
+  const [replying, setReplying] = useState(null) // { review, text }
   const [q, setQ] = useState('')
   const [rating, setRating] = useState([])
   const [item, setItem] = useState()
   const [hidden, setHidden] = useState()
   const [range, setRange] = useState(null)
-  const rows = reviews.filter((r) => matches(q, r.comment, users[r.customerId]?.fullName) && (!rating.length || rating.includes(r.rating)) && (!item || r.itemId === item)
-    && (hidden === undefined || r.hidden === hidden) && inRange(r.createdAt, range)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const page = usePaged('reviews', { q: useDebounced(q.trim()), rating, itemId: item, hidden, ...dayRange(range) })
 
   return (
     <>
@@ -98,14 +108,25 @@ function ReviewsTab() {
         <Select allowClear placeholder="Hiển thị" value={hidden} onChange={setHidden} options={[{ value: false, label: 'Đang hiện' }, { value: true, label: 'Đã ẩn' }]} />
         <DatePicker.RangePicker value={range} onChange={setRange} format="DD/MM/YYYY" />
       </Toolbar>
-      <Table rowKey="id" loading={isLoading} dataSource={rows} scroll={{ x: 900 }} pagination={{ hideOnSinglePage: true, pageSize: 10, showTotal: (n) => `${n} đánh giá` }} columns={[
+      <Table rowKey="id" loading={page.isLoading} dataSource={page.rows} scroll={{ x: 900 }} pagination={false} columns={[
         { title: 'Ngày', dataIndex: 'createdAt', render: fmtDate, width: 110 },
-        { title: 'Khách', render: (_, r) => users[r.customerId]?.fullName },
+        { title: 'Khách', dataIndex: 'customerName' },
         { title: 'Món', render: (_, r) => items[r.itemId]?.name },
-        { title: 'Sao', dataIndex: 'rating', render: (v) => <Rate disabled value={v} style={{ fontSize: 14 }} />, sorter: (a, b) => a.rating - b.rating, width: 150 },
-        { title: 'Nội dung', dataIndex: 'comment', render: (v, r) => <>{v}{r.hidden && <Tag style={{ marginLeft: 6 }}>Đã ẩn</Tag>}</> },
-        { title: '', width: 130, render: (_, r) => <RowActions onDelete={() => crud.remove(r.id)} extra={<Button size="small" onClick={() => crud.save(r, { hidden: !r.hidden })}>{r.hidden ? 'Hiện' : 'Ẩn'}</Button>} /> },
+        { title: 'Sao', dataIndex: 'rating', render: (v) => <Rate disabled value={v} style={{ fontSize: 14 }} />, width: 150 },
+        { title: 'Nội dung', dataIndex: 'comment', render: (v, r) => <>{v}{r.hidden && <Tag style={{ marginLeft: 6 }}>Đã ẩn</Tag>}{r.reply && <div className="muted">Nhà hàng trả lời: {r.reply}</div>}</> },
+        { title: '', width: 170, render: (_, r) => <RowActions extra={<>
+          <Button size="small" onClick={() => setReplying({ review: r, text: r.reply ?? '' })}>{r.reply ? 'Sửa trả lời' : 'Trả lời'}</Button>
+          <Button size="small" onClick={() => crud.save(r, { hidden: !r.hidden })}>{r.hidden ? 'Hiện' : 'Ẩn'}</Button>
+        </>} /> },
       ]} />
+      <LoadMore page={page} unit="đánh giá" />
+      {replying && (
+        <Modal open title={`Trả lời ${replying.review.customerName ?? 'khách'}`} okText="Lưu" cancelText="Đóng" confirmLoading={run.pending} onCancel={() => setReplying(null)}
+          onOk={() => run(() => api.replyReview(replying.review.id, replying.text.trim()), 'Đã lưu trả lời').then(() => setReplying(null), () => {})}>
+          <p className="muted">"{replying.review.comment || 'Không có nhận xét'}"</p>
+          <Input.TextArea rows={3} maxLength={1000} value={replying.text} onChange={(e) => setReplying((x) => ({ ...x, text: e.target.value }))} placeholder="Để trống để xóa câu trả lời" />
+        </Modal>
+      )}
     </>
   )
 }

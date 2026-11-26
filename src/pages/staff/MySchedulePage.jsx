@@ -1,6 +1,6 @@
 import { Segmented, Table } from 'antd'
 import { useState } from 'react'
-import { byId, useCol } from '@/hooks/useApi'
+import { byId, useCol, useSchedules } from '@/hooks/useApi'
 import { useStaff } from '@/stores/authStore'
 import { PageHeader, StatusTag } from '@/components/common/ui'
 import { SCHEDULE_STATUS } from '@/constants'
@@ -8,11 +8,11 @@ import { dayjs } from '@/utils/format'
 
 export default function MySchedulePage() {
   const { user } = useStaff()
-  const { data: schedules } = useCol('schedules')
   const shifts = byId(useCol('shifts').data)
   const areas = byId(useCol('areas').data)
   const [offset, setOffset] = useState(0)
   const start = dayjs().startOf('week').add(offset, 'week')
+  const schedules = useSchedules(start, start.add(6, 'day'))
   const rows = schedules.filter((s) => s.employeeId === user.id && !dayjs(s.date).isBefore(start) && dayjs(s.date).isBefore(start.add(1, 'week'))).sort((a, b) => a.date.localeCompare(b.date))
 
   return (

@@ -12,23 +12,23 @@ export default function RolesPage() {
   const { data: roles } = useCol('roles')
   const { data: users } = useCol('users')
   const crud = useCrud('roles', 'vai trò')
-  const [roleId, setRoleId] = useState(2)
+  const [roleId, setRoleId] = useState(null)
   const [cloning, setCloning] = useState(null)
-  const role = roles.find((r) => r.id === roleId)
+  const role = roles.find((r) => r.id === roleId) ?? roles.find((r) => !r.fixed)
 
   return (
     <>
-      <PageHeader title="Vai trò và quyền" extra={<Button icon={<Copy size={16} />} onClick={() => setCloning({ fromId: roleId })}>Thêm vai trò</Button>} />
+      <PageHeader title="Vai trò và quyền" extra={<Button icon={<Copy size={16} />} onClick={() => setCloning({ fromId: role?.id })}>Thêm vai trò</Button>} />
       <div className="split">
         <nav className="card role-list" aria-label="Vai trò">
           {roles.map((r) => (
-            <button type="button" key={r.id} aria-current={r.id === roleId} onClick={() => setRoleId(r.id)}>
+            <button type="button" key={r.id} aria-current={r.id === role?.id} onClick={() => setRoleId(r.id)}>
               <span>{r.name}{!r.isSystem && <Tag style={{ marginLeft: 6 }}>Tùy chỉnh</Tag>}</span>
               <span className="muted">{users.filter((u) => u.roleId === r.id).length}</span>
             </button>
           ))}
         </nav>
-        {role && <RoleEditor key={role.id + role.permissions.join()} role={role} onDeleted={() => setRoleId(2)} crud={crud} />}
+        {role && <RoleEditor key={role.id + role.permissions.join()} role={role} onDeleted={() => setRoleId(null)} crud={crud} />}
       </div>
       {cloning && (
         <FormModal title="vai trò" value={cloning} onClose={() => setCloning(null)}

@@ -1,13 +1,12 @@
 import { ArrowRight, Clock, MapPin } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { DishPhoto, Money } from '@/components/brand'
 import { Button } from '@/components/ui/button'
-import { useCol } from '@/hooks/useApi'
+import { useApiQuery, useCol, useItemStats, usePublicSettings } from '@/hooks/useApi'
+import { api } from '@/services/api'
 import { useCustomer } from '@/stores/authStore'
 import { cn } from '@/utils/cn'
 import BookingBar from '@/pages/customer/components/BookingBar'
-import ItemDetail from '@/pages/customer/components/ItemDetail'
 
 const wrap = 'mx-auto max-w-7xl px-4 sm:px-6 lg:px-8'
 const HERO_PHOTO = '/img/boluclac.jpg'
@@ -15,17 +14,17 @@ const HERO_PHOTO = '/img/boluclac.jpg'
 export default function HomePage() {
   const me = useCustomer()
   const { data: items } = useCol('items')
-  const { data: lines } = useCol('orderItems')
-  const { data: orders } = useCol('orders')
-  const [open, setOpen] = useState(null)
+  const stats = useItemStats()
+  // 10 lần ăn gần nhất của khách (máy chủ gói sẵn món) để gợi ý món cùng danh mục
+  const recent = useApiQuery({ queryKey: ['db', 'myOrders', 'recent', me?.id], queryFn: () => api.page('myOrders', { limit: 10 }), enabled: !!me, retry: false })
+  const nav = useNavigate()
+  const setOpen = (it) => nav(`/menu/${it.id}`)
 
-  const sold = new Map()
-  lines.forEach((l) => sold.set(l.itemId, (sold.get(l.itemId) || 0) + l.qty))
+  const sold = (id) => stats.get(id)?.sold ?? 0
   const usable = items.filter((i) => i.isAvailable && i.image && !i.tagIds.some((t) => me?.allergyTagIds?.includes(t)))
-  const popular = usable.filter((i) => i.image !== HERO_PHOTO).sort((a, b) => (sold.get(b.id) || 0) - (sold.get(a.id) || 0)).slice(0, 5)
+  const popular = usable.filter((i) => i.image !== HERO_PHOTO).sort((a, b) => sold(b.id) - sold(a.id)).slice(0, 5)
   // shortcut: gợi ý cá nhân = món cùng danh mục với món khách gọi nhiều; bản thật lấy từ mô hình GNN+GCL.
-  const orderIds = new Set(orders.filter((o) => o.customerId === me?.id).map((o) => o.id))
-  const myCats = new Set(lines.filter((l) => orderIds.has(l.orderId)).map((l) => items.find((i) => i.id === l.itemId)?.categoryId))
+  const myCats = new Set((recent.data?.items ?? []).flatMap((h) => h.lines).map((l) => items.find((i) => i.id === l.itemId)?.categoryId))
   const forYou = me ? usable.filter((i) => myCats.has(i.categoryId) && !popular.includes(i)).slice(0, 8) : []
 
   return (
@@ -48,18 +47,16 @@ export default function HomePage() {
       <Popular items={popular} onOpen={setOpen} />
       <Spaces />
       <Visit />
-      <ItemDetail item={open} onClose={() => setOpen(null)}>
-        {open && <><Money value={open.price} className="text-d4 text-brand-700" /><Button asChild size="lg" className="ml-auto"><Link to="/booking">Đặt bàn</Link></Button></>}
-      </ItemDetail>
     </>
   )
 }
 
 function Hero() {
+  const info = usePublicSettings()
   return (
     <section className="grid lg:min-h-[640px] lg:grid-cols-2">
       <div className="flex flex-col justify-center bg-brand-700 px-4 py-12 text-white sm:px-6 lg:py-16 lg:pr-12 lg:pl-[max(2rem,calc((100vw-80rem)/2+2rem))]">
-        <p className="flex items-center gap-2 text-s3 font-medium"><Clock size={17} aria-hidden="true" />Mở cửa hằng ngày 10:00–22:00</p>
+        <p className="flex items-center gap-2 text-s3 font-medium"><Clock size={17} aria-hidden="true" />Mở cửa {info?.openHours ?? '10:00–22:00 hằng ngày'}</p>
         <h1 className="mt-4 text-d2 font-extrabold tracking-tight text-balance lg:text-d1">Nhà hàng món Việt ở Thanh Xuân, Hà Nội</h1>
         <div className="mt-6"><Button asChild variant="inverse" size="lg"><Link to="/menu">Xem thực đơn<ArrowRight size={18} aria-hidden="true" /></Link></Button></div>
         <div className="mt-10 text-body"><BookingBar /></div>
@@ -125,12 +122,15 @@ function Spaces() {
 }
 
 function Visit() {
+  const info = usePublicSettings()
+  const rules = (info?.policies ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)
   return (
     <section className="bg-brand-700 text-white">
       <div className={cn(wrap, 'flex flex-wrap items-center justify-between gap-8 py-14')}>
-        <div>
-          <p className="flex items-center gap-2 text-s3 font-medium"><MapPin size={17} aria-hidden="true" />10:00–22:00, cả tuần</p>
-          <p className="mt-2 text-d3 font-extrabold tracking-tight lg:text-d1">Nguyễn Trãi, Thanh Xuân</p>
+        <div className="max-w-2xl">
+          <p className="flex items-center gap-2 text-s3 font-medium"><MapPin size={17} aria-hidden="true" />{info?.openHours ?? '10:00–22:00 hằng ngày'} · {info?.phone}</p>
+          <p className="mt-2 text-d3 font-extrabold tracking-tight lg:text-d2">{info?.address ?? 'Nguyễn Trãi, Thanh Xuân, Hà Nội'}</p>
+          {rules.length > 0 && <ul className="mt-5 grid list-none gap-x-8 gap-y-1.5 p-0 text-s4 text-brand-50 sm:grid-cols-2">{rules.map((r) => <li key={r} className="flex gap-2"><span aria-hidden="true">•</span>{r}</li>)}</ul>}
         </div>
         <Button asChild variant="inverse" size="lg"><Link to="/booking">Đặt bàn<ArrowRight size={18} aria-hidden="true" /></Link></Button>
       </div>

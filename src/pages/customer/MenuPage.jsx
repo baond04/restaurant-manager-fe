@@ -1,117 +1,136 @@
-import { Empty, Input, Modal, Rate, Select, Tag } from 'antd'
-import { Search } from 'lucide-react'
-import { useState } from 'react'
+import { Search, SearchX } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { byId, useCol } from '@/hooks/useApi'
-import { Chips, ItemThumb } from '@/components/common/ui'
-import { fmtDate, matches, money } from '@/utils/format'
+import { DishCard } from '@/components/menu/DishCard'
+import { EmptyState } from '@/components/data/EmptyState'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/feedback'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { useCol, useItemStats } from '@/hooks/useApi'
+import { cn } from '@/utils/cn'
+import { matches } from '@/utils/format'
 
-/** Ô món có ảnh vuông, dùng ở trang chủ. */
-export function Dish({ item, onOpen }) {
-  return (
-    <article className="dish">
-      <button type="button" className="dish-main" onClick={() => onOpen(item)}>
-        <span className="dish-photo"><img src={item.image} alt="" loading="lazy" /></span>
-        <span className="dish-name">{item.name}</span>
-      </button>
-      <span className="price">{money(item.price)}</span>
-    </article>
-  )
-}
+const HEADER = 68 // chiều cao thanh đầu trang (SiteLayout)
+const SORTS = [{ value: 'cat', label: 'Theo danh mục' }, { value: 'popular', label: 'Gọi nhiều nhất' }, { value: 'rating', label: 'Đánh giá cao' }, { value: 'asc', label: 'Giá thấp đến cao' }, { value: 'desc', label: 'Giá cao đến thấp' }]
+const chip = (on) => cn('h-8 shrink-0 cursor-pointer rounded-full border px-3.5 text-s5 font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700',
+  on ? 'border-brand-700 bg-brand-700 text-white' : 'border-brand-200 bg-white text-brand-900 hover:border-brand-300 hover:bg-brand-50')
 
-function MenuRow({ item, onOpen, action }) {
-  return (
-    <article className={`menu-row${item.isAvailable ? '' : ' off'}`}>
-      <button type="button" className="menu-row-main" onClick={() => onOpen(item)}>
-        {item.image ? <img src={item.image} alt="" loading="lazy" /> : <ItemThumb item={item} />}
-        <span><span className="dish-name">{item.name}</span><small>{item.description}</small></span>
-      </button>
-      <div className="menu-row-side">
-        <span className="price">{item.isAvailable ? money(item.price) : 'Tạm hết'}</span>
-        {action}
-      </div>
-    </article>
-  )
-}
-
-export function ItemModal({ item, onClose, footer = null }) {
-  const { data: reviews } = useCol('reviews')
-  const tags = byId(useCol('tags').data)
-  const users = byId(useCol('users').data)
-  if (!item) return null
-  const rs = reviews.filter((r) => r.itemId === item.id && !r.hidden)
-  const avg = rs.length ? rs.reduce((s, r) => s + r.rating, 0) / rs.length : 0
-  return (
-    <Modal open title={item.name} onCancel={onClose} footer={footer} width={520}>
-      {item.image && <img src={item.image} alt="" className="modal-img" />}
-      <p className="price" style={{ fontSize: 16 }}>{money(item.price)}</p>
-      <p style={{ margin: '4px 0 8px' }}>{item.description}</p>
-      <div className="row-gap" style={{ flexWrap: 'wrap', marginBottom: 16 }}>{item.tagIds.map((t) => <Tag key={t}>{tags[t]?.name}</Tag>)}</div>
-      <h3 style={{ fontSize: 14, marginBottom: 4 }}>Đánh giá {rs.length > 0 && <span className="muted" style={{ fontWeight: 400 }}>{avg.toFixed(1)}/5 · {rs.length} lượt</span>}</h3>
-      {!rs.length && <p className="muted">Chưa có đánh giá</p>}
-      {rs.slice(0, 5).map((r) => (
-        <div key={r.id} className="review">
-          <div className="row-between"><b>{users[r.customerId]?.fullName}</b><Rate disabled value={r.rating} style={{ fontSize: 12 }} /></div>
-          <p>{r.comment}</p>
-          <span className="muted" style={{ fontSize: 12 }}>{fmtDate(r.createdAt)}</span>
-        </div>
-      ))}
-    </Modal>
-  )
-}
-
-/** Thực đơn có lọc, xếp theo danh mục. Dùng ở trang khách và trang gọi món tại bàn (renderAction thêm nút "+"). */
-export function MenuBrowser({ renderAction, compact }) {
-  const { data: items } = useCol('items')
+/** Thực đơn: lọc ở trình duyệt (cả thực đơn chỉ vài chục món), xếp theo danh mục, thêm món vào giỏ ngay trên thẻ. */
+export default function MenuPage() {
+  const { data: items, isLoading } = useCol('items')
   const { data: cats } = useCol('categories')
   const { data: tags } = useCol('tags')
-  const { data: lines } = useCol('orderItems')
-  const [cat, setCat] = useState(0)
-  const [tag, setTag] = useState([])
+  const stats = useItemStats()
   const [params] = useSearchParams()
   const [q, setQ] = useState(() => params.get('q') ?? '') // trợ lý dẫn sang với ?q=tên món
+  const [tagIds, setTagIds] = useState([])
+  const [inStock, setInStock] = useState(false)
   const [sort, setSort] = useState('cat')
-  const [open, setOpen] = useState(null)
+  const [active, setActive] = useState(null)
+  const sections = useRef({})
+
   const activeCats = cats.filter((c) => c.isActive).sort((a, b) => a.sortOrder - b.sortOrder)
-  let shown = items.filter((i) => activeCats.some((c) => c.id === i.categoryId) && (!cat || i.categoryId === cat) && tag.every((t) => i.tagIds.includes(t)) && matches(q, i.name))
-  if (sort === 'asc') shown = [...shown].sort((a, b) => a.price - b.price)
-  if (sort === 'desc') shown = [...shown].sort((a, b) => b.price - a.price)
-  if (sort === 'popular') {
-    const sold = new Map()
-    lines.forEach((l) => sold.set(l.itemId, (sold.get(l.itemId) || 0) + l.qty))
-    shown = [...shown].sort((a, b) => (sold.get(b.id) || 0) - (sold.get(a.id) || 0))
-  }
-  const row = (it) => <MenuRow key={it.id} item={it} onOpen={setOpen} action={renderAction?.(it)} />
+  const veg = new Set(tags.filter((t) => t.type === 'DIET').map((t) => t.id))
+  const filterTags = [...tags].sort((a, b) => (a.type === 'INGREDIENT') - (b.type === 'INGREDIENT'))
+  const sold = (id) => stats.get(id)?.sold ?? 0
+  const best = new Set([...items].sort((a, b) => sold(b.id) - sold(a.id)).slice(0, 6).filter((i) => sold(i.id) > 0).map((i) => i.id))
+  let shown = items.filter((i) => activeCats.some((c) => c.id === i.categoryId) && matches(q, i.name, i.description)
+    && tagIds.every((t) => i.tagIds.includes(t)) && (!inStock || i.isAvailable))
+  const by = { popular: (a, b) => sold(b.id) - sold(a.id), rating: (a, b) => (stats.get(b.id)?.ratingAvg ?? 0) - (stats.get(a.id)?.ratingAvg ?? 0), asc: (a, b) => a.price - b.price, desc: (a, b) => b.price - a.price }[sort]
+  if (by) shown = [...shown].sort(by)
+  const groups = activeCats.map((c) => ({ ...c, items: shown.filter((i) => i.categoryId === c.id) })).filter((c) => c.items.length)
+  const filtered = q || tagIds.length || inStock
+  const reset = () => { setQ(''); setTagIds([]); setInStock(false) }
+  const toggleTag = (id) => setTagIds((x) => (x.includes(id) ? x.filter((t) => t !== id) : [...x, id]))
+
+  // Đánh dấu danh mục đang xem khi cuộn (chỉ khi xếp theo danh mục)
+  useEffect(() => {
+    if (sort !== 'cat') return undefined
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) setActive(Number(e.target.dataset.cat)) }), { rootMargin: `-${HEADER + 60}px 0px -65% 0px` })
+    Object.values(sections.current).forEach((el) => el && io.observe(el))
+    return () => io.disconnect()
+  }, [sort, groups.length])
+  const go = (id) => window.scrollTo({ top: sections.current[id].getBoundingClientRect().top + window.scrollY - HEADER - 64, behavior: 'smooth' })
+  const card = (it) => <DishCard key={it.id} item={it} stat={stats.get(it.id)} bestSeller={best.has(it.id)} vegetarian={it.tagIds.some((t) => veg.has(t))} />
+  const grid = 'grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3'
 
   return (
-    <>
-      <div className="menu-filters">
-        <div className="toolbar">
-          <Input allowClear prefix={<Search size={16} />} placeholder="Tìm món" aria-label="Tìm món" value={q} onChange={(e) => setQ(e.target.value)} />
-          {!compact && <Select mode="multiple" allowClear placeholder="Vị, thành phần" aria-label="Lọc theo tag" value={tag} onChange={setTag} style={{ minWidth: 200 }} maxTagCount="responsive" options={tags.filter((t) => ['TASTE', 'DIET', 'INGREDIENT'].includes(t.type)).map((t) => ({ value: t.id, label: t.name }))} />}
-          {!compact && <Select value={sort} onChange={setSort} aria-label="Sắp xếp" options={[{ value: 'cat', label: 'Theo danh mục' }, { value: 'popular', label: 'Gọi nhiều nhất' }, { value: 'asc', label: 'Giá tăng dần' }, { value: 'desc', label: 'Giá giảm dần' }]} />}
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        <div>
+          <h1 className="text-d2 font-extrabold tracking-tight text-ink">Thực đơn</h1>
+          <p className="mt-1 max-w-xl text-s3 text-ink-soft">Chọn món và thêm vào giỏ. Đến quán, nhập tên bàn để gửi món xuống bếp sau khi nhân viên xác nhận.</p>
         </div>
-        <Chips label="Danh mục" value={cat} onChange={setCat} options={[{ value: 0, label: 'Tất cả' }, ...activeCats.map((c) => ({ value: c.id, label: c.name }))]} />
+        <div className="flex w-full gap-3 sm:w-auto">
+          <div className="relative flex-1 sm:w-72 sm:flex-none">
+            <Search size={17} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-brand-700" aria-hidden="true" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm món, nguyên liệu" aria-label="Tìm món" className="pl-9" />
+          </div>
+          <Select value={sort} onValueChange={setSort} options={SORTS} aria-label="Sắp xếp" className="w-44" />
+        </div>
+      </header>
+
+      <div className="mt-8 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
+        <aside className="hidden lg:block">
+          <div className="sticky top-[92px] space-y-8">
+            {sort === 'cat' && (
+              <nav aria-label="Danh mục">
+                <p className="mb-2 text-s6 font-semibold tracking-wide text-ink-soft uppercase">Danh mục</p>
+                <ul className="list-none space-y-0.5 p-0">
+                  {groups.map((c) => (
+                    <li key={c.id}>
+                      <button type="button" onClick={() => go(c.id)} aria-current={active === c.id} className={cn('flex w-full cursor-pointer items-center justify-between rounded-control px-3 py-2 text-left text-s4 transition hover:bg-brand-50', active === c.id ? 'bg-brand-100 font-semibold text-brand-900' : 'text-ink')}>
+                        {c.name}<span className="text-s6 text-ink-soft tabular-nums">{c.items.length}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+            <Filters tags={filterTags} tagIds={tagIds} onTag={toggleTag} inStock={inStock} onStock={setInStock} onReset={filtered ? reset : null} />
+          </div>
+        </aside>
+
+        <div className="min-w-0">
+          <div className="sticky top-[68px] z-20 -mx-4 border-b border-brand-100 bg-white/95 px-4 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden">
+            <div className="no-scrollbar flex gap-2 overflow-x-auto">
+              {sort === 'cat' && groups.map((c) => <button key={c.id} type="button" onClick={() => go(c.id)} aria-current={active === c.id} className={chip(active === c.id)}>{c.name}</button>)}
+              {sort !== 'cat' && filterTags.map((t) => <button key={t.id} type="button" aria-pressed={tagIds.includes(t.id)} onClick={() => toggleTag(t.id)} className={chip(tagIds.includes(t.id))}>{t.name}</button>)}
+            </div>
+          </div>
+
+          {isLoading && <div className={cn(grid, 'mt-4 lg:mt-0')}>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-80 rounded-site" />)}</div>}
+          {!isLoading && !shown.length && (
+            <EmptyState icon={SearchX} title="Không có món phù hợp" className="py-20" action={filtered && <Button variant="outline" onClick={reset}>Bỏ lọc</Button>}>
+              Thử từ khóa khác hoặc bỏ bớt bộ lọc.
+            </EmptyState>
+          )}
+          {sort === 'cat'
+            ? groups.map((c) => (
+              <section key={c.id} data-cat={c.id} ref={(el) => { sections.current[c.id] = el }} className="pt-6 first:pt-4 lg:first:pt-0" aria-labelledby={`cat-${c.id}`}>
+                <h2 id={`cat-${c.id}`} className="mb-4 flex items-baseline gap-2 text-d3 font-extrabold text-ink">{c.name}<span className="text-s4 font-medium text-ink-soft">{c.items.length} món</span></h2>
+                <div className={cn(grid, 'pb-6')}>{c.items.map(card)}</div>
+              </section>
+            ))
+            : <div className={cn(grid, 'mt-4 lg:mt-0')}>{shown.map(card)}</div>}
+        </div>
       </div>
-      {!shown.length && <Empty description="Không có món phù hợp" />}
-      {sort === 'cat'
-        ? activeCats.filter((c) => shown.some((i) => i.categoryId === c.id)).map((c) => (
-          <section key={c.id} className="menu-cat">
-            <h2>{c.name}</h2>
-            <div className="menu-rows">{shown.filter((i) => i.categoryId === c.id).map(row)}</div>
-          </section>
-        ))
-        : <div className="menu-rows">{shown.map(row)}</div>}
-      <ItemModal item={open} onClose={() => setOpen(null)} footer={open && renderAction?.(open)} />
-    </>
+    </div>
   )
 }
 
-export default function CustomerMenuPage() {
+function Filters({ tags, tagIds, onTag, inStock, onStock, onReset }) {
   return (
-    <div className="wrap page">
-      <h1 className="page-title" style={{ marginBottom: 8 }}>Thực đơn</h1>
-      <MenuBrowser />
+    <div>
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-s6 font-semibold tracking-wide text-ink-soft uppercase">Lọc món</p>
+        {onReset && <button type="button" onClick={onReset} className="cursor-pointer text-s5 font-semibold text-brand-700 hover:text-brand-800">Bỏ lọc</button>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" aria-pressed={inStock} onClick={() => onStock(!inStock)} className={chip(inStock)}>Còn món</button>
+        {tags.map((t) => <button key={t.id} type="button" aria-pressed={tagIds.includes(t.id)} onClick={() => onTag(t.id)} className={chip(tagIds.includes(t.id))}>{t.name}</button>)}
+      </div>
     </div>
   )
 }
