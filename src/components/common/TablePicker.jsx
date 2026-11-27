@@ -32,11 +32,12 @@ export default function TablePicker({ floors, areas, tables, value = [], onChang
         <div className="tp-legend" aria-hidden="true"><span><i />Trống</span><span><i className="l-on" />Đang chọn</span><span><i className="l-off" />Không chọn được</span></div>
       </div>
       {areas.filter((a) => a.floorId === floorId && a.isActive).map((a) => {
-        const list = usable.filter((t) => t.areaId === a.id)
+        const floorName = activeFloors.find((f) => f.id === floorId)?.name
+        const list = [...usable.filter((t) => t.areaId === a.id)].sort((x, y) => x.code.localeCompare(y.code, 'vi', { numeric: true }))
         if (!list.length) return null
         return (
           <section key={a.id} className="tp-area">
-            <h4>{a.name}</h4>
+            {a.name !== floorName && <h4>{a.name}</h4>}
             <div className="tp-grid">
               {list.map((t) => {
                 const reason = disabledReason(t)

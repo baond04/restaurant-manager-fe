@@ -1,6 +1,8 @@
 import dayjs from 'dayjs'
 
-export const DINING_HOURS = 2 // mỗi lượt đặt giữ bàn 2 giờ
+export const DINING_MINUTES = 60 // thời lượng ăn uống trung bình 1 tiếng
+export const CLEANING_MINUTES = 15 // thời gian dọn bàn 15 phút
+export const RESERVATION_MINUTES = DINING_MINUTES + CLEANING_MINUTES // mỗi lượt đặt giữ bàn 75 phút (1 tiếng 15 phút)
 export const LEAD_MINUTES = 30 // đặt trước ít nhất 30 phút
 const ACTIVE = ['PENDING', 'CONFIRMED', 'SEATED']
 
@@ -10,11 +12,14 @@ export const SLOTS = Array.from({ length: 23 }, (_, i) => `${String(10 + Math.fl
 /** Ngày sớm nhất còn đặt được. */
 export const firstDay = () => (dayjs().add(LEAD_MINUTES, 'minute').isAfter(dayjs().hour(21)) ? dayjs().add(1, 'day') : dayjs())
 
-/** Lượt đặt khác đang giữ bàn này trong khoảng ±2 giờ quanh thời điểm `at`. */
+/** Lượt đặt khác đang giữ bàn này trong khoảng ±75 phút (1 tiếng ăn + 15 phút dọn) quanh thời điểm `at`. */
 export function tableConflict(reservations, tableId, at, excludeId) {
   const t = dayjs(at)
-  return reservations.find((r) => r.id !== excludeId && ACTIVE.includes(r.status) && r.tableIds.includes(tableId) && Math.abs(dayjs(r.time).diff(t, 'minute')) < DINING_HOURS * 60)
+  return reservations.find((r) => r.id !== excludeId && ACTIVE.includes(r.status) && r.tableIds.includes(tableId) && Math.abs(dayjs(r.time).diff(t, 'minute')) < RESERVATION_MINUTES)
 }
+
+/** Khoảng giờ giữ bàn "HH:mm–HH:mm" (giờ đặt + 75 phút). */
+export const busyWindow = (time) => `${dayjs(time).format('HH:mm')}–${dayjs(time).add(RESERVATION_MINUTES, 'minute').format('HH:mm')}`
 
 /** Ghép ngày (dayjs) với "HH:mm". */
 export const atSlot = (date, slot) => dayjs(date).hour(+slot.slice(0, 2)).minute(+slot.slice(3)).second(0).millisecond(0)

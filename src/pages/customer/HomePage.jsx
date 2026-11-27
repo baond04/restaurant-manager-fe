@@ -89,14 +89,19 @@ function Popular({ items, onOpen }) {
 }
 
 function Spaces() {
+  const { data: floors } = useCol('floors')
   const { data: areas } = useCol('areas')
   const { data: tables } = useCol('tables')
-  const seats = (ids) => tables.filter((t) => ids.includes(t.areaId) && t.isActive).reduce((s, t) => s + t.seats, 0)
-  const ofType = (...types) => areas.filter((a) => a.isActive && types.includes(a.type)).map((a) => a.id)
+  const seatsOfFloor = (level) => {
+    const f = floors.find((x) => x.level === level && x.isActive)
+    const areaIds = new Set(areas.filter((a) => a.floorId === f?.id && a.isActive && a.type !== 'VIP_ROOM').map((a) => a.id))
+    return tables.filter((t) => areaIds.has(t.areaId) && t.isActive).reduce((s, t) => s + t.seats, 0)
+  }
+  const vipAreas = areas.filter((a) => a.isActive && a.type === 'VIP_ROOM')
   const rows = [
-    ['Sảnh', `${seats(ofType('HALL', 'BAR'))} chỗ`],
-    ['Sân thượng', `${seats(ofType('OUTDOOR'))} chỗ`],
-    ['Phòng VIP', `${ofType('VIP_ROOM').length} phòng, từ 10 khách`],
+    ['Tầng 1', `${seatsOfFloor(1)} chỗ`],
+    ['Tầng 2', `${seatsOfFloor(2)} chỗ`],
+    ['Phòng VIP', `${vipAreas.length} phòng, từ 10 khách`],
   ]
   return (
     <section className="bg-brand-50 py-16 lg:py-20">

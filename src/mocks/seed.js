@@ -117,27 +117,23 @@ export function buildSeed() {
   // --- Tầng, khu vực, bàn (spec 7.4)
   const floors = [{ id: 1, name: 'Tầng 1', level: 1, isActive: true }, { id: 2, name: 'Tầng 2', level: 2, isActive: true }, { id: 3, name: 'Tầng 3', level: 3, isActive: true }]
   const areas = [
-    { id: 1, floorId: 1, name: 'Sảnh A', type: 'HALL', serviceFeePercent: 0, minSpend: 0, isActive: true, planW: 620, planH: 430 },
-    { id: 2, floorId: 1, name: 'Quầy bar', type: 'BAR', serviceFeePercent: 0, minSpend: 0, isActive: true, planW: 170, planH: 430 },
-    { id: 3, floorId: 2, name: 'Sảnh B', type: 'HALL', serviceFeePercent: 0, minSpend: 0, isActive: true, planW: 806, planH: 300 },
-    { id: 4, floorId: 2, name: 'Sân thượng', type: 'OUTDOOR', serviceFeePercent: 0, minSpend: 0, isActive: true, planW: 806, planH: 164 },
+    { id: 1, floorId: 1, name: 'Tầng 1', type: 'HALL', serviceFeePercent: 0, minSpend: 0, isActive: true, planW: 806, planH: 430 },
+    { id: 3, floorId: 2, name: 'Tầng 2', type: 'HALL', serviceFeePercent: 0, minSpend: 0, isActive: true, planW: 806, planH: 430 },
     { id: 5, floorId: 3, name: 'Phòng VIP 1', type: 'VIP_ROOM', serviceFeePercent: 10, minSpend: 3000000, isActive: true, planW: 300, planH: 200 },
     { id: 6, floorId: 3, name: 'Phòng VIP 2', type: 'VIP_ROOM', serviceFeePercent: 10, minSpend: 4000000, isActive: true, planW: 490, planH: 200 },
     { id: 7, floorId: 3, name: 'Phòng VIP 3', type: 'VIP_ROOM', serviceFeePercent: 10, minSpend: 5000000, isActive: true, planW: 806, planH: 200 },
   ]
   const tables = []
   // Mỗi bàn: [số chỗ, x, y] tính từ góc trên trái của khu vực.
-  const addTables = (areaId, prefix, defs) => defs.forEach(([seats, posX, posY], i) => tables.push({
-    id: tables.length + 1, areaId, code: `${prefix}${String(i + 1).padStart(2, '0')}`, seats, status: 'AVAILABLE', isActive: true,
+  const addTables = (areaId, prefix, defs, pad = false) => defs.forEach(([seats, posX, posY], i) => tables.push({
+    id: tables.length + 1, areaId, code: `${prefix}${pad ? String(i + 1).padStart(2, '0') : i + 1}`, seats, status: 'AVAILABLE', isActive: true,
     qrToken: Math.floor(r() * 1e16).toString(36).padStart(10, '0'), shape: shapeFor(seats), posX, posY,
   }))
-  addTables(1, 'A', [[2, 24, 44], [2, 140, 44], [2, 256, 44], [4, 24, 176], [4, 150, 176], [4, 276, 176], [4, 24, 304], [4, 150, 304], [6, 448, 60], [6, 448, 220]])
-  addTables(2, 'BR', [[2, 16, 38], [2, 16, 136], [2, 16, 234], [2, 16, 332]])
-  addTables(3, 'B', [[4, 24, 44], [4, 150, 44], [4, 276, 44], [6, 410, 44], [6, 582, 44], [8, 24, 176], [8, 224, 176], [10, 430, 176]])
-  addTables(4, 'T', [[2, 24, 48], [4, 144, 44], [4, 272, 44], [4, 400, 44], [4, 528, 44], [6, 650, 44]])
-  addTables(5, 'V1-', [[12, 34, 62]]); addTables(6, 'V2-', [[16, 95, 62]]); addTables(7, 'V3-', [[20, 223, 62]])
-  tables.find((t) => t.code === 'B08').isActive = false
-  tables.find((t) => t.code === 'B08').status = 'DISABLED'
+  addTables(1, 'A', [[2, 24, 44], [2, 140, 44], [2, 256, 44], [4, 24, 176], [4, 150, 176], [4, 276, 176], [4, 24, 304], [4, 150, 304], [6, 448, 60], [6, 448, 220], [2, 660, 20], [2, 660, 125], [2, 660, 230], [2, 660, 330]])
+  addTables(3, 'B', [[4, 24, 44], [4, 150, 44], [4, 276, 44], [6, 410, 44], [6, 582, 44], [8, 24, 176], [8, 224, 176], [10, 430, 176], [2, 24, 305], [4, 140, 305], [4, 265, 305], [4, 390, 305], [4, 515, 305], [6, 640, 305]])
+  addTables(5, 'V1-', [[12, 34, 62]], true); addTables(6, 'V2-', [[16, 95, 62]], true); addTables(7, 'V3-', [[20, 223, 62]], true)
+  tables.find((t) => t.code === 'B8').isActive = false
+  tables.find((t) => t.code === 'B8').status = 'DISABLED'
   const areaOf = (t) => areas.find((a) => a.id === t.areaId)
 
   // --- Voucher
@@ -157,7 +153,7 @@ export function buildSeed() {
     for (let d = -7; d < 14; d++) {
       if ((d + k) % 7 === 0) continue // nghỉ 1 ngày/tuần
       const date = weekStart.add(d, 'day')
-      const areaId = u.roleId === roleId.STAFF || u.position === 'Phục vụ' ? [1, 3, 4, 5][k % 4] : null
+      const areaId = u.roleId === roleId.STAFF || u.position === 'Phục vụ' ? [1, 3, 5][k % 3] : null
       schedules.push({ id: id(), employeeId: u.id, shiftId: k % 2 ? 2 : 1, areaId, date: date.format('YYYY-MM-DD'), status: date.isBefore(today) ? (r() < 0.05 ? 'ABSENT' : 'PRESENT') : 'SCHEDULED' })
     }
   })
@@ -191,7 +187,7 @@ export function buildSeed() {
   }
 
   // --- Đơn đang mở hôm nay
-  const live = [['A04', 3, 52], ['A05', 4, 25], ['A09', 5, 8], ['B02', 4, 40], ['B06', 7, 15], ['T02', 4, 18], ['T03', 2, 65], ['V1-01', 11, 30], ['BR01', 2, 12]]
+  const live = [['A4', 3, 52], ['A5', 4, 25], ['A9', 5, 8], ['B2', 4, 40], ['B6', 7, 15], ['B10', 4, 18], ['B11', 2, 65], ['V1-01', 11, 30], ['A11', 2, 12]]
   const serviceRequests = []
   live.forEach(([code, guests, mins], k) => {
     const t = tables.find((x) => x.code === code)
@@ -209,7 +205,7 @@ export function buildSeed() {
     if (k === 6) serviceRequests.push({ id: id(), tableId: t.id, orderId: o.id, type: 'REQUEST_BILL', status: 'ACKNOWLEDGED', handledBy: 6, createdAt: now.subtract(5, 'minute').toISOString(), ackAt: now.subtract(4, 'minute').toISOString() })
     if (k === 3) serviceRequests.push({ id: id(), tableId: t.id, orderId: o.id, type: 'CALL_STAFF', status: 'OPEN', handledBy: null, createdAt: now.subtract(1, 'minute').toISOString() })
   })
-  tables.find((t) => t.code === 'A07').status = 'CLEANING'
+  tables.find((t) => t.code === 'A7').status = 'CLEANING'
 
   // --- Đặt bàn
   const reservations = []
@@ -218,18 +214,18 @@ export function buildSeed() {
     const dt = today.add(int(-14, 10), 'day').hour(pick([11, 12, 18, 18, 19, 19, 20])).minute(pick([0, 30]))
     const c = r() < 0.7 ? pick(customers) : null
     const guestCount = pick([2, 2, 4, 4, 4, 6, 8, 12])
-    // Không xếp trùng bàn trong khoảng 2 giờ.
-    const fit = activeTables.filter((t) => t.seats >= guestCount && !reservations.some((x) => x.tableIds.includes(t.id) && Math.abs(dayjs(x.time).diff(dt, 'minute')) < 120)).sort((a, b) => a.seats - b.seats)[int(0, 2)]
+    // Không xếp trùng bàn trong khoảng 75 phút (1 tiếng ăn + 15 phút dọn).
+    const fit = activeTables.filter((t) => t.seats >= guestCount && !reservations.some((x) => x.tableIds.includes(t.id) && Math.abs(dayjs(x.time).diff(dt, 'minute')) < 75)).sort((a, b) => a.seats - b.seats)[int(0, 2)]
     reservations.push({ id: id(), customerId: c?.id ?? null, guestName: c?.fullName ?? pick(['Anh Tuấn', 'Chị Hoa', 'Anh Phong', 'Chị Mai']), guestPhone: c?.phone ?? `09${int(10000000, 99999999)}`, time: dt.toISOString(), guestCount, areaId: fit?.areaId ?? null, tableIds: fit ? [fit.id] : [], note: pick(['', '', 'Sinh nhật, cần bánh', 'Có trẻ em', 'Gần cửa sổ']), status: statusFor(dt), createdAt: dt.subtract(int(1, 5), 'day').toISOString() })
   }
   // vài lượt hôm nay để demo
-  ;[['A10', 2, '19:00', 'CONFIRMED'], ['B04', 6, '19:30', 'CONFIRMED'], ['V2-01', 14, '19:00', 'CONFIRMED']].forEach(([code, g, hm, status]) => {
+  ;[['A10', 2, '19:00', 'CONFIRMED'], ['B4', 6, '19:30', 'CONFIRMED'], ['V2-01', 14, '19:00', 'CONFIRMED']].forEach(([code, g, hm, status]) => {
     const t = tables.find((x) => x.code === code)
     const [h, m] = hm.split(':')
     reservations.push({ id: id(), customerId: 101, guestName: 'Trần Quốc Bảo', guestPhone: '0320911237', time: today.hour(+h).minute(+m).toISOString(), guestCount: g, areaId: t.areaId, tableIds: [t.id], note: '', status, createdAt: now.subtract(1, 'day').toISOString() })
     if (status === 'CONFIRMED') t.status = 'RESERVED'
   })
-  reservations.push({ id: id(), customerId: 100, guestName: 'Nguyễn Minh Anh', guestPhone: users.find((u) => u.id === 100).phone, time: today.add(2, 'day').hour(18).minute(30).toISOString(), guestCount: 4, areaId: 4, tableIds: [tables.find((t) => t.code === 'T02').id], note: 'Gần lan can', status: 'CONFIRMED', createdAt: now.subtract(3, 'hour').toISOString() })
+  reservations.push({ id: id(), customerId: 100, guestName: 'Nguyễn Minh Anh', guestPhone: users.find((u) => u.id === 100).phone, time: today.add(2, 'day').hour(18).minute(30).toISOString(), guestCount: 4, areaId: 3, tableIds: [tables.find((t) => t.code === 'B10').id], note: 'Gần lan can', status: 'CONFIRMED', createdAt: now.subtract(3, 'hour').toISOString() })
 
   // --- Phiếu kho
   const inventoryTx = []

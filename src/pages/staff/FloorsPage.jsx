@@ -109,7 +109,7 @@ function FloorTables({ floor, areas }) {
         <FormModal title="bàn" value={editing} onClose={() => setEditing(null)} onSubmit={async (v) => crud.save(editing, { ...v, areaId: editing.areaId ?? await ensureAreaId() })}>
           <div className="grid-2">
             <Form.Item name="code" label="Mã bàn" normalize={(v) => v?.toUpperCase()} rules={[...R.code('mã bàn', /^[A-Za-z0-9-]{1,10}$/, 'Tối đa 10 ký tự: chữ không dấu, số, dấu gạch'),
-              { validator: (_, v) => (!v || !all.some((t) => t.id !== editing.id && t.code.toUpperCase() === v.toUpperCase()) ? Promise.resolve() : Promise.reject(new Error('Mã bàn đã tồn tại'))) }]}><Input maxLength={10} placeholder="A01" /></Form.Item>
+              { validator: (_, v) => (!v || !all.some((t) => t.id !== editing.id && t.code.toUpperCase() === v.toUpperCase()) ? Promise.resolve() : Promise.reject(new Error('Mã bàn đã tồn tại'))) }]}><Input maxLength={10} placeholder="A1" /></Form.Item>
             <Form.Item name="seats" label="Số chỗ" rules={R.num('Số chỗ', 1, 40)}><InputNumber min={1} max={40} style={{ width: '100%' }} /></Form.Item>
           </div>
         </FormModal>
@@ -127,7 +127,7 @@ function FloorTables({ floor, areas }) {
               <Form.Item noStyle shouldUpdate>
                 {() => {
                   const { prefix = '', from = 1, count = 0 } = form.getFieldsValue()
-                  return count > 0 && prefix && <p className="muted">Sẽ tạo {prefix}{String(from).padStart(2, '0')} đến {prefix}{String(from + count - 1).padStart(2, '0')}</p>
+                  return count > 0 && prefix && <p className="muted">Sẽ tạo {prefix}{from} đến {prefix}{from + count - 1}</p>
                 }}
               </Form.Item>
             </>
