@@ -14,7 +14,7 @@ import { dayjs } from '@/utils/format'
 export function useCol(col, { enabled = true } = {}) {
   const userId = useAuth((s) => s.user?.id ?? 'guest')
   const tableToken = useTable((s) => s.session?.token)
-  const who = onTablePage() ? `table:${tableToken}` : userId
+  const who = onTablePage() && tableToken ? `table:${tableToken}` : userId
   const ready = useAuth((s) => s.ready)
   const q = useQuery({ queryKey: ['db', col, who], queryFn: () => api.list(col), enabled: enabled && ready, refetchInterval: 10_000, retry: false })
   return { ...q, data: q.data ?? [], isLoading: q.isLoading || !ready }
@@ -31,7 +31,7 @@ export function useApiQuery(options) {
   return useQuery({ retry: false, ...options, enabled: (options.enabled ?? true) && ready })
 }
 
-export function usePaged(col, params = {}, { limit = 20, enabled = true } = {}) {
+export function usePaged(col, params = {}, { limit = 20, enabled = true, ...queryOptions } = {}) {
   const who = useAuth((s) => s.user?.id ?? 'guest')
   const ready = useAuth((s) => s.ready)
   const q = useInfiniteQuery({
@@ -41,6 +41,7 @@ export function usePaged(col, params = {}, { limit = 20, enabled = true } = {}) 
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: enabled && ready,
     retry: false,
+    ...queryOptions,
   })
   return {
     rows: q.data?.pages.flatMap((p) => p.items) ?? [],

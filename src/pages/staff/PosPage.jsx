@@ -1,13 +1,16 @@
-import { AutoComplete, Button, Empty, Input, InputNumber, Modal, Select, Space } from 'antd'
-import { Search, Send, Trash2 } from 'lucide-react'
+import { AutoComplete, Button, Empty, Input, InputNumber, Modal, Select, Space, Tag } from 'antd'
+import { Check, Search, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '@/services/api'
 import { byId, useCol, useRun } from '@/hooks/useApi'
 import { useStaff } from '@/stores/authStore'
+import { ItemProgress } from '@/components/brand'
 import { Chips, ItemThumb, PageHeader, StatusTag } from '@/components/common/ui'
 import { ITEM_STATUS, TABLE_STATUS } from '@/constants'
 import { matches, money } from '@/utils/format'
+
+const LIVE = { refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true }
 
 export default function PosPage() {
   const { user, can } = useStaff()
@@ -18,17 +21,27 @@ export default function PosPage() {
   const { data: tables } = useCol('tables')
   const { data: areas } = useCol('areas')
   const { data: floors } = useCol('floors')
-  const { data: orders } = useCol('activeOrders')
-  const { data: lines } = useCol('activeLines')
+  const { data: orders } = useCol('activeOrders', LIVE)
+  const { data: lines } = useCol('activeLines', LIVE)
   const itemMap = byId(items)
   const [cat, setCat] = useState(0)
   const [q, setQ] = useState('')
   const [cart, setCart] = useState([])
+  const [takeawayId, setTakeawayId] = useState(null)
   const [cancelling, setCancelling] = useState(null) // { line, reason }
   const tableParam = params.get('table')
   const target = tableParam === 'takeaway' ? 'takeaway' : tableParam ? +tableParam : null
-  const order = typeof target === 'number' ? orders.find((o) => o.tableId === target && o.status === 'OPEN') : null
-  const sent = order ? lines.filter((l) => l.orderId === order.id) : []
+  const order = typeof target === 'number'
+    ? orders.find((o) => o.tableId === target && o.status === 'OPEN')
+    : target === 'takeaway' && takeawayId
+      ? orders.find((o) => o.id === takeawayId && o.status === 'OPEN')
+      : null
+  const sent = order ? lines.filter((l) => l.orderId === order.id && !l.confirmedAt) : []
+  const kitchenCounts = {
+    PENDING: sent.filter((l) => l.status === 'PENDING').length,
+    COOKING: sent.filter((l) => l.status === 'COOKING').length,
+    DONE: sent.filter((l) => l.status === 'READY' || l.status === 'SERVED').length,
+  }
 
   const add = (it) => setCart((c) => {
     const ex = c.find((x) => x.itemId === it.id && !x.note)
@@ -45,7 +58,7 @@ export default function PosPage() {
 
   const send = () => run(() => api.addOrderItems({
     orderId: order?.id, tableId: typeof target === 'number' ? target : null, type: target === 'takeaway' ? 'TAKEAWAY' : 'DINE_IN', openedBy: user.id, lines: cart,
-  }), 'Đã gửi món').then(() => setCart([]))
+  }), 'Đã gửi món').then((res) => { if (target === 'takeaway' && res?.id) setTakeawayId(res.id); setCart([]) })
 
   return (
     <>
@@ -68,21 +81,46 @@ export default function PosPage() {
 
         <aside className="card sticky order-panel">
           <Select showSearch={{ optionFilterProp: 'label' }} placeholder="Chọn bàn hoặc mang đi" style={{ width: '100%' }} value={target ?? undefined}
-            onChange={(v) => setParams({ table: String(v) })}
+            onChange={(v) => { if (v !== 'takeaway') setTakeawayId(null); setParams({ table: String(v) }) }}
             options={[{ label: 'Khác', options: [{ value: 'takeaway', label: 'Mang đi' }] }, ...tableOptions]} />
 
           {sent.length > 0 && (
             <div>
-              <b>Đã gọi</b>
+              <div className="row-between" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+                <b>Đã gọi · Trạng thái bếp</b>
+                <Space size={4} wrap>
+                  {kitchenCounts.PENDING > 0 && <Tag color="gold">{kitchenCounts.PENDING} chờ bếp</Tag>}
+                  {kitchenCounts.COOKING > 0 && <Tag color="blue">{kitchenCounts.COOKING} đang nấu</Tag>}
+                  {kitchenCounts.DONE > 0 && <Tag color="green">{kitchenCounts.DONE} đã ra</Tag>}
+                  {kitchenCounts.DONE > 0 && order && (
+                    <Button size="small" type="primary" icon={<Check size={14} />} loading={run.pending}
+                      onClick={() => run(() => api.confirmOrderServed(order.id), 'Đã xác nhận món đã ra')}>
+                      Xác nhận tất cả
+                    </Button>
+                  )}
+                </Space>
+              </div>
               {sent.map((l) => (
-                <div key={l.id} className="cart-line">
-                  <span>{l.qty} × {itemMap[l.itemId]?.name}</span>
-                  <Space size={4}>
-                    <StatusTag map={ITEM_STATUS} value={l.status} />
-                    {l.status !== 'CANCELLED' && can('order:cancel_item') && (
-                      <Button type="text" size="small" danger aria-label="Hủy món" icon={<Trash2 size={16} />} onClick={() => setCancelling({ line: l, reason: '' })} />
-                    )}
-                  </Space>
+                <div key={l.id} style={{ paddingBlock: 8, borderBottom: '1px solid #f3e8de' }}>
+                  <div className="row-between" style={{ gap: 8 }}>
+                    <span>
+                      <b className={l.status === 'CANCELLED' ? 'muted' : ''} style={l.status === 'CANCELLED' ? { textDecoration: 'line-through' } : undefined}>{l.qty} × {itemMap[l.itemId]?.name}</b>
+                      {l.note && <span className="muted" style={{ display: 'block', fontSize: 12 }}>Ghi chú: {l.note}</span>}
+                    </span>
+                    <Space size={4}>
+                      <StatusTag map={ITEM_STATUS} value={l.status} />
+                      {(l.status === 'READY' || l.status === 'SERVED') && (
+                        <Button size="small" type="primary" icon={<Check size={14} />} loading={run.pending}
+                          onClick={() => run(() => api.confirmOrderItem(l.id), 'Đã xác nhận ra món')}>
+                          Xác nhận
+                        </Button>
+                      )}
+                      {l.status !== 'CANCELLED' && can('order:cancel_item') && (
+                        <Button type="text" size="small" danger aria-label="Hủy món" icon={<Trash2 size={16} />} onClick={() => setCancelling({ line: l, reason: '' })} />
+                      )}
+                    </Space>
+                  </div>
+                  <ItemProgress status={l.status} className="mt-1.5" />
                 </div>
               ))}
             </div>

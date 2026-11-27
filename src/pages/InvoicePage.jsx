@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Printer } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useParams } from 'react-router'
+import SiteFooter from '@/components/common/SiteFooter'
 import { PageLoader } from '@/components/data/EmptyState'
 import { PAY_METHOD } from '@/constants'
 import { api } from '@/services/api'
@@ -21,8 +22,7 @@ export default function InvoicePage() {
 
 export function Invoice({ data: i }) {
   const link = `${window.location.origin}/invoice/${i.lookupToken}`
-  const rows = [['Tạm tính', i.subtotal], ['Phụ thu khu vực', i.serviceFee], ['Bù mức chi tối thiểu', i.minSpendTopUp], ['Voucher', -i.discount],
-    [`Dùng ${i.pointsUsed} điểm`, -i.pointsAmount], ['VAT 8%', i.tax]].filter(([, v]) => v)
+  const rows = [['Tạm tính', i.subtotal], ['Phụ thu khu vực', i.serviceFee], ['Bù mức chi tối thiểu', i.minSpendTopUp], ['Voucher', -i.discount]].filter(([, v]) => v)
   return (
     <div className="invoice-80">
       <div className="bill-print invoice-paper">
@@ -53,7 +53,6 @@ export function Invoice({ data: i }) {
         {rows.map(([label, v]) => <div key={label} className="row-between"><span>{label}</span><span>{money(v)}</span></div>)}
         <div className="row-between" style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}><span>TỔNG CỘNG</span><span>{money(i.total)}</span></div>
         <div className="row-between"><span>Thanh toán</span><span>{PAY_METHOD[i.method]}</span></div>
-        {i.pointsEarned > 0 && <div className="row-between"><span>Điểm tích lũy</span><span>+{i.pointsEarned}</span></div>}
         <hr />
         <div style={{ textAlign: 'center' }}>
           <QRCodeSVG value={link} size={96} />
@@ -62,6 +61,7 @@ export function Invoice({ data: i }) {
         </div>
       </div>
       <button type="button" className="no-print invoice-print-btn" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> In / Lưu PDF</button>
+      <SiteFooter className="no-print mt-10" />
     </div>
   )
 }

@@ -20,26 +20,29 @@ export default function UsersPage() {
   const [q, setQ] = useState('')
   const [role, setRole] = useState([])
   const [status, setStatus] = useState()
+  const [sort, setSort] = useState()
   const [editing, setEditing] = useState(null)
   const [resetting, setResetting] = useState(null)
-  const rows = users.filter((u) => matches(q, u.fullName, u.email, u.phone) && (!role.length || role.includes(u.roleId ?? 0)) && (!status || u.status === status))
+  const filtered = users.filter((u) => matches(q, u.fullName, u.email, u.phone) && (!role.length || role.includes(u.roleId ?? 0)) && (!status || u.status === status))
+  const rows = sort ? [...filtered].sort((a, b) => (sort === 'name-asc' ? a.fullName.localeCompare(b.fullName) : b.fullName.localeCompare(a.fullName))) : filtered
 
   return (
     <>
       <PageHeader title="Người dùng" extra={<Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing({ workStatus: 'WORKING' })}>Thêm tài khoản</Button>} />
-      <Toolbar onReset={() => { setQ(''); setRole([]); setStatus() }}>
+      <Toolbar onReset={() => { setQ(''); setRole([]); setStatus(); setSort() }}>
         <Input allowClear prefix={<Search size={16} />} placeholder="Tên, email, điện thoại" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select mode="multiple" allowClear placeholder="Vai trò" value={role} onChange={setRole} style={{ minWidth: 200 }}
           options={[{ value: 0, label: 'Không đăng nhập' }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} />
         <Select allowClear placeholder="Trạng thái" value={status} onChange={setStatus} options={toOptions(ACCOUNT_STATUS)} />
+        <Select allowClear placeholder="Sắp xếp" value={sort} onChange={setSort} options={[{ value: 'name-asc', label: 'Tên A → Z' }, { value: 'name-desc', label: 'Tên Z → A' }]} />
       </Toolbar>
-      <Table rowKey="id" loading={isLoading} dataSource={rows} scroll={{ x: 900 }} pagination={{ hideOnSinglePage: true, pageSize: 20, showTotal: (n) => `${n} tài khoản` }} columns={[
-        { title: 'Họ tên', dataIndex: 'fullName', render: (v, u) => <><b>{v}</b>{u.id === me.id && <span className="muted"> (bạn)</span>}<div className="muted">{u.position}</div></>, sorter: (a, b) => a.fullName.localeCompare(b.fullName) },
-        { title: 'Email', dataIndex: 'email' },
-        { title: 'Điện thoại', dataIndex: 'phone' },
-        { title: 'Vai trò', render: (_, u) => roleMap[u.roleId]?.name ?? <span className="muted">Không đăng nhập</span> },
-        { title: 'Đăng nhập gần nhất', dataIndex: 'lastLoginAt', render: (v) => (v ? fmtDateTime(v) : <span className="muted">Chưa đăng nhập</span>) },
-        { title: 'Trạng thái', dataIndex: 'status', render: (v) => <StatusTag map={ACCOUNT_STATUS} value={v} /> },
+      <Table rowKey="id" loading={isLoading} dataSource={rows} scroll={{ x: 900, y: 480 }} pagination={false} columns={[
+        { title: 'Họ tên', dataIndex: 'fullName', render: (v, u) => <><b>{v}</b>{u.id === me.id && <span className="muted"> (bạn)</span>}<div className="muted">{u.position}</div></> },
+        { title: 'Email', dataIndex: 'email', width: 210 },
+        { title: 'Điện thoại', dataIndex: 'phone', width: 120 },
+        { title: 'Vai trò', width: 140, render: (_, u) => roleMap[u.roleId]?.name ?? <span className="muted">Không đăng nhập</span> },
+        { title: 'Đăng nhập gần nhất', dataIndex: 'lastLoginAt', width: 160, render: (v) => (v ? fmtDateTime(v) : <span className="muted">Chưa đăng nhập</span>) },
+        { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (v) => <StatusTag map={ACCOUNT_STATUS} value={v} /> },
         {
           title: '', width: 150, render: (_, u) => (
             <RowActions onEdit={() => setEditing(u)} onDelete={u.id !== me.id ? () => crud.remove(u.id) : null} deleteTitle={`Xóa tài khoản ${u.fullName}? Tài khoản đã có dữ liệu thì chỉ khóa được.`}

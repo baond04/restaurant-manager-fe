@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ShoppingBag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { DishPhoto, Money, QtyStepper } from '@/components/brand'
 import { EmptyState } from '@/components/data/EmptyState'
@@ -11,11 +11,13 @@ import { Badge } from '@/components/ui/feedback'
 import { Input } from '@/components/ui/input'
 import { byId, useCol } from '@/hooks/useApi'
 import { api } from '@/services/api'
+import { useCustomer } from '@/stores/authStore'
 import { cartTotals, useCart } from '@/stores/cartStore'
 import { useTable } from '@/stores/tableStore'
 
 /** Giỏ món khi chưa vào bàn: sửa số lượng, ghi chú, rồi chọn bàn để nhân viên xác nhận. Đã vào bàn thì giỏ nằm ở trang Bàn của tôi. */
 export default function CartPage() {
+  const me = useCustomer()
   const lines = useCart((s) => s.lines)
   const items = byId(useCol('items').data)
   const session = useTable((s) => s.session)
@@ -24,6 +26,7 @@ export default function CartPage() {
   const live = lines.filter((l) => items[l.itemId])
   const soldOut = live.filter((l) => !items[l.itemId].isAvailable)
 
+  if (!me) return <Navigate to="/login" state={{ from: '/cart' }} replace />
   if (session) return <Navigate to="/ban" replace />
   if (!lines.length && !waiting) {
     return (
@@ -49,7 +52,7 @@ export default function CartPage() {
         <aside className="space-y-4 lg:sticky lg:top-[92px]">
           <div className="rounded-site bg-brand-50 p-5">
             <div className="flex items-baseline justify-between"><span className="text-s3 text-ink">Tạm tính ({count} phần)</span><Money value={total} className="text-d4 text-brand-800" /></div>
-            <p className="mt-1 text-s5 text-ink-soft">Chưa gồm VAT. Thanh toán tại quán sau bữa ăn.</p>
+            <p className="mt-1 text-s5 text-ink-soft">Thanh toán tại quán sau bữa ăn.</p>
           </div>
           <div className="rounded-site p-5 ring-1 ring-brand-100">
             <h2 className="mb-4 text-s1 font-extrabold text-ink">Gửi món tại quán</h2>
@@ -99,11 +102,18 @@ export function CartLines({ lines, items, disabled }) {
 
 /** Đã vào bàn: gửi thẳng xuống bếp (không cần nhân viên xác nhận lại), gửi xong xóa sạch giỏ. */
 export function SendToKitchen({ lines, total, disabled }) {
+  const me = useCustomer()
+  const nav = useNavigate()
   const qc = useQueryClient()
   const clear = useCart((s) => s.clear)
   const leave = useTable((s) => s.leave)
   const [busy, setBusy] = useState(false)
   const send = async () => {
+    if (!me) {
+      toast.info('Vui lòng đăng nhập để đặt món')
+      nav('/login', { state: { from: '/ban' } })
+      return
+    }
     setBusy(true)
     try {
       await api.sendToTable(lines)

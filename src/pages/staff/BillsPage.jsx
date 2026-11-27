@@ -78,18 +78,30 @@ function OpenOrders({ onPay }) {
   const { data: lines } = useCol('activeLines')
   const tables = byId(useCol('tables').data)
   const [q, setQ] = useState('')
-  const data = orders.filter((o) => o.status === 'OPEN' && matches(q, tables[o.tableId]?.code ?? 'mang đi')).map((o) => {
+  const [sort, setSort] = useState()
+  const filtered = orders.filter((o) => o.status === 'OPEN' && matches(q, tables[o.tableId]?.code ?? 'mang đi')).map((o) => {
     const ol = lines.filter((l) => l.orderId === o.id && l.status !== 'CANCELLED')
     return { ...o, count: ol.reduce((s, l) => s + l.qty, 0), subtotal: ol.reduce((s, l) => s + l.qty * l.unitPrice, 0), waiting: ol.some((l) => ['PENDING', 'COOKING'].includes(l.status)) }
   })
+  const data = sort
+    ? [...filtered].sort((a, b) => (sort === 'sub-asc' ? a.subtotal - b.subtotal : sort === 'sub-desc' ? b.subtotal - a.subtotal : sort === 'time-asc' ? (a.openedAt ?? '').localeCompare(b.openedAt ?? '') : (b.openedAt ?? '').localeCompare(a.openedAt ?? '')))
+    : filtered
   return (
     <>
-      <Toolbar><Input allowClear prefix={<Search size={16} />} placeholder="Tìm bàn" value={q} onChange={(e) => setQ(e.target.value)} /></Toolbar>
+      <Toolbar onReset={() => { setQ(''); setSort() }}>
+        <Input allowClear prefix={<Search size={16} />} placeholder="Tìm bàn" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Select allowClear placeholder="Sắp xếp" value={sort} onChange={setSort} options={[
+          { value: 'sub-asc', label: 'Tạm tính tăng dần' },
+          { value: 'sub-desc', label: 'Tạm tính giảm dần' },
+          { value: 'time-asc', label: 'Vào sớm nhất' },
+          { value: 'time-desc', label: 'Vào muộn nhất' },
+        ]} />
+      </Toolbar>
       <Table rowKey="id" dataSource={data} pagination={false} scroll={{ x: 640 }} columns={[
         { title: 'Bàn', render: (_, o) => <b>{tables[o.tableId]?.code ?? 'Mang đi'}</b> },
         { title: 'Vào lúc', dataIndex: 'openedAt', render: (v) => `${fmtDateTime(v)} (${since(v)})` },
         { title: 'Số món', dataIndex: 'count', className: 'num' },
-        { title: 'Tạm tính', dataIndex: 'subtotal', className: 'num', render: money, sorter: (a, b) => a.subtotal - b.subtotal },
+        { title: 'Tạm tính', dataIndex: 'subtotal', className: 'num', render: money },
         { title: '', render: (_, o) => can('bill:pay') && <Button type="primary" disabled={o.waiting || !o.count} title={o.waiting ? 'Còn món chưa nấu xong' : !o.count ? 'Chưa có món' : undefined} onClick={() => onPay(o.id)}>Thanh toán</Button> },
       ]} />
     </>
@@ -162,7 +174,7 @@ function BillDrawer({ bill, onClose }) {
         <div className="no-print" style={{ marginTop: 16 }}>
           <Input.TextArea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Lý do hủy hóa đơn (bắt buộc)" maxLength={255} />
           <Button block danger style={{ marginTop: 8 }} disabled={!reason.trim()} loading={run.pending}
-            onClick={() => run(() => api.voidBill(bill.id, reason.trim()), 'Đã hủy hóa đơn, đã hoàn điểm và lượt voucher').then(() => setReason(''), () => {})}>Hủy hóa đơn</Button>
+            onClick={() => run(() => api.voidBill(bill.id, reason.trim()), 'Đã hủy hóa đơn và hoàn lượt voucher').then(() => setReason(''), () => {})}>Hủy hóa đơn</Button>
         </div>
       )}
     </Drawer>
@@ -170,7 +182,7 @@ function BillDrawer({ bill, onClose }) {
 }
 
 function Breakdown({ b }) {
-  const rows = [['Tạm tính', b.subtotal], ['Phụ thu khu vực', b.serviceFee], ['Bù mức chi tối thiểu', b.minSpendTopUp], ['Voucher', -b.discount], ['Điểm', -b.pointsAmount], ['VAT 8%', b.tax]]
+  const rows = [['Tạm tính', b.subtotal], ['Phụ thu khu vực', b.serviceFee], ['Bù mức chi tối thiểu', b.minSpendTopUp], ['Voucher', -b.discount]]
   return (
     <Descriptions column={1} size="small" style={{ marginTop: 12 }} items={[
       ...rows.filter(([, v]) => v).map(([label, v]) => ({ label, children: <span className="num">{money(v)}</span> })),
@@ -189,7 +201,6 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
   const areas = byId(useCol('areas').data)
   const items = byId(useCol('items').data)
   const [voucherId, setVoucherId] = useState()
-  const [points, setPoints] = useState(0)
   const [method, setMethod] = useState(initialMethod)
   const [phone, setPhone] = useState('')
   const vnpayOn = useApiQuery({ queryKey: ['vnpay-status'], queryFn: api.vnpayStatus, staleTime: 5 * 60_000 }).data?.enabled
@@ -199,34 +210,32 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
   const ol = lines.filter((l) => l.orderId === orderId && l.status !== 'CANCELLED')
   const area = areas[tables[o.tableId]?.areaId]
   const voucher = vouchers.find((v) => v.id === voucherId)
-  const b = calcBill({ lines: ol, area, voucher, pointsUsed: points })
+  const b = calcBill({ lines: ol, area, voucher })
   const subtotal = b.subtotal
   const phoneOk = !phone.trim() || /^0\d{9}$/.test(phone.trim())
-  // Chuyển khoản, VNPay không dùng voucher, điểm: số tiền trên mã QR phải khớp số tiền máy chủ tính
+  // Chuyển khoản, VNPay không dùng voucher: số tiền trên mã QR phải khớp số tiền máy chủ tính
   const vnpay = method === 'VNPAY'
   const transfer = method === 'BANK_TRANSFER' || vnpay
 
   return (
     <Modal open title={`Thanh toán ${tables[o.tableId] ? `bàn ${tables[o.tableId].code}` : 'đơn mang đi'}`} okText={transfer ? 'Đã nhận tiền, đóng bàn' : `Đã thu ${money(b.total)}, đóng bàn`} cancelText="Đóng" width={560}
       onCancel={onClose} confirmLoading={run.pending} okButtonProps={{ disabled: o.status !== 'OPEN' || !phoneOk, style: vnpay ? { display: 'none' } : undefined }}
-      onOk={() => run(() => api.payBill(orderId, { voucherId: transfer ? null : voucherId, pointsUsed: transfer ? 0 : points, method, customerPhone: customer ? null : phone.trim() }), 'Đã thanh toán, hóa đơn đã tạo').then(onPaid, () => {})}>
+      onOk={() => run(() => api.payBill(orderId, { voucherId: transfer ? null : voucherId, method, customerPhone: customer ? null : phone.trim() }), 'Đã thanh toán, hóa đơn đã tạo').then(onPaid, () => {})}>
       <Table size="small" rowKey="id" pagination={false} dataSource={ol} columns={[
         { title: 'Món', render: (_, l) => items[l.itemId]?.name },
         { title: 'SL', dataIndex: 'qty', className: 'num' },
         { title: 'Thành tiền', className: 'num', render: (_, l) => money(l.qty * l.unitPrice) },
       ]} />
       {customer
-        ? <p style={{ marginTop: 12 }}>Khách: <b>{customer.fullName}</b> · {customer.points} điểm</p>
+        ? <p style={{ marginTop: 12 }}>Khách: <b>{customer.fullName}</b></p>
         : <Input style={{ marginTop: 12 }} value={phone} onChange={(e) => setPhone(e.target.value)} status={phoneOk ? undefined : 'error'} inputMode="tel"
-          placeholder="SĐT khách có tài khoản để tích điểm (không bắt buộc)" />}
+          placeholder="SĐT khách có tài khoản để lưu lịch sử ăn (không bắt buộc)" />}
       {can('bill:discount') && !transfer && (
-        <div className="grid-2" style={{ marginTop: 12 }}>
-          <Select allowClear placeholder="Voucher" value={voucherId} onChange={setVoucherId} options={vouchers.filter((v) => v.isActive).map((v) => {
+        <div style={{ marginTop: 12 }}>
+          <Select allowClear placeholder="Voucher" style={{ width: '100%' }} value={voucherId} onChange={setVoucherId} options={vouchers.filter((v) => v.isActive).map((v) => {
             const d = voucherDiscount(v, subtotal)
             return { value: v.id, label: `${v.code} · ${d ? `-${money(d)}` : 'không áp dụng'}`, disabled: !d }
           })} />
-          <InputNumber min={0} max={customer?.points || 0} disabled={!customer} value={points} onChange={(v) => setPoints(v || 0)} style={{ width: '100%' }}
-            placeholder="Dùng điểm" suffix={customer ? `/ ${customer.points} điểm` : 'Khách lẻ'} />
         </div>
       )}
       <Breakdown b={b} />

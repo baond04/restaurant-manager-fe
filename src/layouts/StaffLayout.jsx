@@ -5,6 +5,7 @@ import {
 import { Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Logo } from '@/components/brand'
+import SiteFooter from '@/components/common/SiteFooter'
 import { EmptyState, PageLoader } from '@/components/data/EmptyState'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/ui/command'
@@ -17,7 +18,6 @@ import { useApiQuery, useCol, useSchedules } from '@/hooks/useApi'
 import { api } from '@/services/api'
 import { useStaff } from '@/stores/authStore'
 import { canSee, STAFF_NAV } from '@/constants/permissions'
-import { REQUEST_TYPE } from '@/constants'
 import { cn } from '@/utils/cn'
 import { dayjs, fmtTime } from '@/utils/format'
 
@@ -26,7 +26,7 @@ const FULL_BLEED = new Set(['tables']) // trang tự quản lý lề và vùng c
 
 /** Số đếm trên menu, máy chủ đếm bằng SQL (không tải danh sách); mục vai trò không được xem trả null. */
 function useNavCounts() {
-  const q = useApiQuery({ queryKey: ['db', 'navCounts'], queryFn: api.navCounts, refetchInterval: 10_000, retry: false })
+  const q = useApiQuery({ queryKey: ['db', 'navCounts'], queryFn: api.navCounts, refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true, retry: false })
   return { service: q.data?.service ?? 0, kitchen: q.data?.kitchen ?? 0, reservations: q.data?.reservations ?? 0 }
 }
 
@@ -74,9 +74,15 @@ function Sidebar({ visible, counts, user, onNavigate }) {
 }
 
 function Bell_({ canHandle }) {
-  const { data: reqs } = useCol('serviceRequests')
-  const { data: tables } = useCol('tables')
-  const open = reqs.filter((r) => r.status === 'OPEN').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const joins = useApiQuery({
+    queryKey: ['db', 'joinRequests'],
+    queryFn: api.joinRequests,
+    enabled: canHandle,
+    refetchInterval: 2000,
+    refetchOnWindowFocus: true,
+    refetchIntervalInBackground: true,
+  }).data ?? []
+  const open = [...joins].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   if (!canHandle) return null
   return (
     <Popover>
@@ -85,12 +91,12 @@ function Bell_({ canHandle }) {
         {open.length > 0 && <span className="absolute top-1 right-1 flex size-4.5 items-center justify-center rounded-full bg-brand-700 text-[10px] font-bold text-white tabular-nums">{open.length}</span>}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
-        <p className="border-b border-brand-100 px-4 py-3 text-s4 font-bold text-ink">Yêu cầu mới</p>
+        <p className="border-b border-brand-100 px-4 py-3 text-s4 font-bold text-ink">Khách chờ vào bàn</p>
         {open.length === 0 && <p className="px-4 py-6 text-center text-s4 text-ink-soft">Không có yêu cầu</p>}
         <div className="max-h-72 overflow-y-auto">
           {open.map((r) => (
             <Link key={r.id} to="/staff/service" className="flex items-center justify-between gap-3 px-4 py-2.5 text-s4 no-underline transition hover:bg-brand-50">
-              <span className="text-ink"><b className="font-semibold">{tables.find((t) => t.id === r.tableId)?.code}</b> · {REQUEST_TYPE[r.type]}</span>
+              <span className="text-ink"><b className="font-semibold">Bàn {r.tableCode}</b> · {r.customerName ?? r.guestName ?? 'Khách lẻ'}</span>
               <span className="text-s5 text-ink-soft tabular-nums">{fmtTime(r.createdAt)}</span>
             </Link>
           ))}
@@ -153,13 +159,16 @@ export default function StaffLayout() {
             <button type="button" onClick={() => setSearch(true)} className="flex h-9 cursor-pointer items-center gap-2 rounded-control border border-brand-200 px-3 text-s5 text-ink-soft transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-700">
               <Search size={15} className="text-brand-700" aria-hidden="true" /><span className="hidden sm:inline">Tìm nhanh</span><kbd className="hidden rounded bg-brand-100 px-1.5 text-s6 font-semibold text-brand-800 sm:inline">Ctrl K</kbd>
             </button>
-            {can('request:handle') && <Bell_ canHandle />}
+            {(can('request:handle') || can('table:operate')) && <Bell_ canHandle />}
           </div>
         </header>
-        <main className="min-h-0 flex-1 overflow-y-auto">
-          <Suspense fallback={<PageLoader className="min-h-full" />}>
-            {FULL_BLEED.has(current) ? <Outlet /> : <div className="main"><Outlet /></div>}
-          </Suspense>
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="flex-1">
+            <Suspense fallback={<PageLoader className="min-h-full" />}>
+              {FULL_BLEED.has(current) ? <Outlet /> : <div className="main"><Outlet /></div>}
+            </Suspense>
+          </div>
+          <SiteFooter />
         </main>
       </div>
       <CommandPalette open={search} onOpenChange={setSearch} groups={groups} />

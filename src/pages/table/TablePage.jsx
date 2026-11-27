@@ -1,5 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Armchair, Plus, ReceiptText, UtensilsCrossed, Wallet, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { DishPhoto, ItemProgress, Money } from '@/components/brand'
@@ -55,14 +56,19 @@ function Joined({ session, onLeave }) {
   const cart = useCart((s) => s.lines)
   const [paying, setPaying] = useState(false)
   const [redirecting, setRedirecting] = useState(false)
+  const qc = useQueryClient()
   // Nút VNPay chỉ hiện khi máy chủ đã có mã VNPay (VNPAY_TMN_CODE, VNPAY_HASH_SECRET)
   const vnpayOn = useApiQuery({ queryKey: ['vnpay-status'], queryFn: api.vnpayStatus, staleTime: 5 * 60_000 }).data?.enabled
+  const order = ordersQ.data.find((o) => o.id === session.orderId && o.status === 'OPEN')
+  const paid = !order && bills.find((b) => b.orderId === session.orderId && b.status === 'PAID')
+  const paidId = paid ? paid.id : null
+  useEffect(() => {
+    if (paidId) qc.invalidateQueries({ queryKey: ['db'] })
+  }, [paidId, qc])
 
   if (ordersQ.error?.status === 401) {
     return <EmptyState icon={Armchair} title="Phiên tại bàn đã hết hạn" className="min-h-[60dvh]" action={<Button onClick={onLeave}>Vào bàn lại</Button>}>Phiên tại bàn có hiệu lực 4 giờ.</EmptyState>
   }
-  const order = ordersQ.data.find((o) => o.id === session.orderId && o.status === 'OPEN')
-  const paid = !order && bills.find((b) => b.orderId === session.orderId && b.status === 'PAID')
   const mine = lines.filter((l) => l.orderId === session.orderId)
   const live = mine.filter((l) => l.status !== 'CANCELLED')
   const total = live.reduce((s, l) => s + l.qty * l.unitPrice, 0)
@@ -131,7 +137,7 @@ function Joined({ session, onLeave }) {
           <aside className="space-y-5 lg:sticky lg:top-[92px]">
             <div className="rounded-site bg-brand-50 p-5">
               <h2 className="text-s2 font-bold text-ink">Thanh toán</h2>
-              <div className="mt-2 flex items-baseline justify-between"><span className="text-s4 text-ink-soft">Tạm tính (chưa gồm VAT)</span><Money value={total} className="text-d4 font-extrabold text-brand-800" /></div>
+              <div className="mt-2 flex items-baseline justify-between"><span className="text-s4 text-ink-soft">Tạm tính</span><Money value={total} className="text-d4 font-extrabold text-brand-800" /></div>
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <Button variant={billAsked ? 'secondary' : 'outline'} disabled={billAsked} loading={run.pending} onClick={() => ask('REQUEST_BILL', 'Đã báo thu ngân')}><ReceiptText size={17} aria-hidden="true" />{billAsked ? 'Đã gọi thu ngân' : 'Gọi thu ngân'}</Button>
                 <Button disabled={!live.length} onClick={() => setPaying((p) => !p)} aria-expanded={paying}><Wallet size={17} aria-hidden="true" />Chuyển khoản</Button>
