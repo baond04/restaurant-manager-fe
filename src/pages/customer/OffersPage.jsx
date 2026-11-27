@@ -17,7 +17,7 @@ export default function OffersPage() {
   return (
     <div className={`${wrap} py-10 lg:py-14`}>
       <h1 className="text-d3 font-extrabold text-ink lg:text-d2">Ưu đãi</h1>
-      <p className="mt-2 max-w-2xl text-s3 text-ink-soft">Đọc mã cho thu ngân khi thanh toán tại quầy. Mỗi hóa đơn dùng một mã; ưu đãi áp dụng trên tạm tính trước VAT.</p>
+      <p className="mt-2 max-w-2xl text-s3 text-ink-soft">Đọc mã cho thu ngân khi thanh toán tại quầy. Mỗi hóa đơn dùng một mã; ưu đãi áp dụng trên tổng tiền món.</p>
       {!list.length && <EmptyState icon={TicketPercent} title="Hiện chưa có ưu đãi" className="mt-8 rounded-site bg-brand-50">Quay lại sau nhé, nhà hàng thường có ưu đãi vào cuối tuần và dịp lễ.</EmptyState>}
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((v) => <OfferCard key={v.code} v={v} />)}

@@ -50,9 +50,6 @@ export const api = {
   changePassword: (oldPassword, newPassword) => post('/auth/password', { oldPassword, newPassword }),
   forgotPassword: (email) => post('/auth/forgot', { email }),
   resetPassword: (token, newPassword) => post('/auth/reset', { token, newPassword }),
-  sessions: () => get('/auth/sessions'),
-  revokeSession: (id) => del(`/auth/sessions/${id}`),
-  myPoints: () => get('/me/points'),
   customer: (id) => get(`/customers/${id}`),
 
   // Bàn và đơn
@@ -66,16 +63,19 @@ export const api = {
   cancelOrder: (orderId) => post(`/orders/${orderId}/cancel`),
   cancelOrderItem: (id, reason) => post(`/order-items/${id}/cancel`, { reason }),
   setLineStatus: (id, status) => post(`/order-items/${id}/status`, { status }),
+  confirmOrderItem: (id) => post(`/order-items/${id}/confirm`),
+  confirmOrderServed: (orderId) => post(`/orders/${orderId}/confirm-served`),
   kitchenLines: () => get('/kitchen/lines'),
   setItemAvailable: (id, available) => post(`/items/${id}/availability`, { available }),
 
   // Vào bàn bằng tên bàn: khách gửi yêu cầu (kèm giỏ), nhân viên xác nhận thì máy khách nhận token phiên bàn.
-  // Gửi từ trang thường nên kèm token tài khoản nếu đã đăng nhập: đơn của bàn gắn vào tài khoản (lịch sử ăn, tích điểm).
+  // Gửi từ trang thường nên kèm token tài khoản nếu đã đăng nhập: đơn của bàn gắn vào tài khoản (lịch sử ăn).
   requestJoin: ({ tableCode, guestCount, guestName, lines = [] }) =>
     post('/table-sessions/requests', { tableCode, guestCount, guestName: guestName || null, lines: lines.map(({ itemId, qty, note, source }) => ({ itemId, qty, note, source })) }),
   joinStatus: (id, secret) => get(`/table-sessions/requests/${id}?secret=${encodeURIComponent(secret)}`),
   cancelJoin: (id, secret) => post(`/table-sessions/requests/${id}/cancel`, { secret }),
   joinRequests: () => get('/join-requests'),
+  joinHistory: () => get('/join-requests/history'),
   approveJoin: (id, guestCount = null) => post(`/join-requests/${id}/approve`, { guestCount }),
   rejectJoin: (id, reason) => post(`/join-requests/${id}/reject`, { reason }),
   /** Đã vào bàn: gửi giỏ thẳng xuống bếp bằng token phiên bàn (gọi được từ trang Giỏ món, không cần đang ở /ban). */
@@ -86,10 +86,10 @@ export const api = {
   doneRequest: (id) => post(`/service-requests/${id}/done`),
 
   // Thanh toán
-  billPreview: (orderId, { voucherId, pointsUsed = 0 } = {}) =>
-    get(`/orders/${orderId}/bill-preview?pointsUsed=${pointsUsed}${voucherId ? `&voucherId=${voucherId}` : ''}`),
-  payBill: (orderId, { voucherId = null, pointsUsed = 0, method, customerPhone = null }) =>
-    post(`/orders/${orderId}/pay`, { voucherId, pointsUsed, method, customerPhone: customerPhone || null }),
+  billPreview: (orderId, { voucherId } = {}) =>
+    get(`/orders/${orderId}/bill-preview${voucherId ? `?voucherId=${voucherId}` : ''}`),
+  payBill: (orderId, { voucherId = null, method, customerPhone = null }) =>
+    post(`/orders/${orderId}/pay`, { voucherId, method, customerPhone: customerPhone || null }),
   voidBill: (id, reason) => post(`/bills/${id}/void`, { reason }),
   paymentQr: (orderId) => get(`/orders/${orderId}/payment-qr`),
   orderInfo: (orderId) => get(`/orders/${orderId}/info`),

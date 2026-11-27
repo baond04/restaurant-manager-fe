@@ -16,7 +16,7 @@ export default function HomePage() {
   const { data: items } = useCol('items')
   const stats = useItemStats()
   // 10 lần ăn gần nhất của khách (máy chủ gói sẵn món) để gợi ý món cùng danh mục
-  const recent = useApiQuery({ queryKey: ['db', 'myOrders', 'recent', me?.id], queryFn: () => api.page('myOrders', { limit: 10 }), enabled: !!me, retry: false })
+  const recent = useApiQuery({ queryKey: ['db', 'myOrders', 'recent', me?.id], queryFn: () => api.page('myOrders', { limit: 10 }), enabled: !!me, refetchOnMount: 'always', retry: false })
   const nav = useNavigate()
   const setOpen = (it) => nav(`/menu/${it.id}`)
 

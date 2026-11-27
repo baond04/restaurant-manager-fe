@@ -22,8 +22,8 @@ export default function TablePanel({ table: t, onClose }) {
   const { data: tables } = useCol('tables')
   const { data: areas } = useCol('areas')
   const { data: floors } = useCol('floors')
-  const { data: orders } = useCol('activeOrders')
-  const { data: lines } = useCol('activeLines')
+  const { data: orders } = useCol('activeOrders', { refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true })
+  const { data: lines } = useCol('activeLines', { refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true })
   const { data: reqs } = useCol('serviceRequests')
   const items = byId(useCol('items').data)
   const [guests, setGuests] = useState(2)
@@ -88,7 +88,7 @@ export default function TablePanel({ table: t, onClose }) {
         {o && (
           <section className="rounded-panel bg-brand-50 p-4">
             {o.customerId
-              ? <p className="text-s4 text-ink">Khách: <b>{customer?.fullName ?? `#${o.customerId}`}</b> · tích điểm và lưu lịch sử ăn</p>
+              ? <p className="text-s4 text-ink">Khách: <b>{customer?.fullName ?? `#${o.customerId}`}</b> · lưu lịch sử ăn</p>
               : can('order:create') && (
                 <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => api.attachCustomer(o.id, phone.trim()), 'Đã gắn khách vào đơn').then(() => setPhone(''), () => {}) }}>
                   <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="SĐT khách có tài khoản" inputMode="tel" aria-label="Số điện thoại khách" className="h-9 bg-white" />

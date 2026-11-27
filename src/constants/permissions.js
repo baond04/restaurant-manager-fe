@@ -26,7 +26,7 @@ export const PERMISSION_GROUPS = [
   { code: 'bill', name: 'Thanh toán', perms: [
     ['bill:view', 'Xem hóa đơn'],
     ['bill:pay', 'Thu tiền, in hóa đơn'],
-    ['bill:discount', 'Áp voucher, dùng điểm'],
+    ['bill:discount', 'Áp voucher'],
     ['bill:void', 'Hủy hóa đơn đã thanh toán'],
   ] },
   { code: 'menu', name: 'Thực đơn', perms: [
@@ -45,7 +45,7 @@ export const PERMISSION_GROUPS = [
   ] },
   { code: 'promo', name: 'Khuyến mãi và khách', perms: [
     ['voucher:manage', 'Thêm, sửa, xóa voucher'],
-    ['customer:view', 'Xem khách hàng, điểm'],
+    ['customer:view', 'Xem khách hàng'],
     ['review:moderate', 'Ẩn và trả lời đánh giá'],
   ] },
   { code: 'ai', name: 'Trợ lý AI', perms: [

@@ -12,21 +12,16 @@ describe('voucherDiscount', () => {
 })
 
 describe('calcBill', () => {
-  it('ignores cancelled lines and adds VAT', () => {
+  it('ignores cancelled lines and keeps item total without VAT', () => {
     const b = calcBill({ lines: [{ qty: 2, unitPrice: 50000 }, { qty: 1, unitPrice: 90000, status: 'CANCELLED' }], now })
     expect(b.subtotal).toBe(100000)
-    expect(b.tax).toBe(8000)
-    expect(b.total).toBe(108000)
+    expect(b.tax).toBe(0)
+    expect(b.total).toBe(100000)
   })
   it('VIP room: service fee plus top-up to min spend', () => {
     const b = calcBill({ lines: [{ qty: 1, unitPrice: 2000000 }], area: { serviceFeePercent: 10, minSpend: 3000000 }, now })
     expect(b.serviceFee).toBe(200000)
     expect(b.minSpendTopUp).toBe(1000000)
-    expect(b.total).toBe(Math.round(3200000 * 1.08))
-  })
-  it('points never push total below zero', () => {
-    const b = calcBill({ lines: [{ qty: 1, unitPrice: 10000 }], pointsUsed: 999, now })
-    expect(b.pointsAmount).toBe(10000)
-    expect(b.total).toBe(0)
+    expect(b.total).toBe(3200000)
   })
 })

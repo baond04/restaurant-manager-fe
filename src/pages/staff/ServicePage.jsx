@@ -1,4 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Button, InputNumber, Popconfirm, Select, Space, Switch, Tag } from 'antd'
+import { RefreshCw } from 'lucide-react'
 import { Row, Rows } from '@/components/common/Rows'
 import { useState } from 'react'
 import { api } from '@/services/api'
@@ -8,11 +10,19 @@ import { PageHeader, StatusTag, Toolbar } from '@/components/common/ui'
 import { REQUEST_STATUS, REQUEST_TYPE } from '@/constants'
 import { dayjs, money, since } from '@/utils/format'
 
+const JOIN_STATUS = {
+  APPROVED: ['Đã xác nhận', 'green'],
+  REJECTED: ['Từ chối', 'red'],
+  CANCELLED: ['Khách hủy', 'default'],
+}
+
 export default function ServicePage() {
+  const qc = useQueryClient()
   const [guests, setGuests] = useState({}) // số khách nhân viên đếm khi xác nhận vào bàn, theo id yêu cầu
   const { user, can } = useStaff()
   const run = useRun()
-  const { data: reqs } = useCol('serviceRequests')
+  const reqsQ = useCol('serviceRequests', { refetchInterval: 3000, refetchOnWindowFocus: true, refetchIntervalInBackground: true })
+  const reqs = reqsQ.data
   const schedules = useSchedules(dayjs(), dayjs())
   const { data: floors } = useCol('floors')
   const tables = byId(useCol('tables').data)
@@ -22,7 +32,24 @@ export default function ServicePage() {
   const [floorId, setFloorId] = useState()
   // Khách nhập tên bàn trên web: nhân viên đến bàn xem đúng khách rồi xác nhận (mở bàn nếu chưa mở, món chọn sẵn vào đơn)
   const canJoin = can('request:handle') || can('table:operate')
-  const joins = useApiQuery({ queryKey: ['db', 'joinRequests'], queryFn: api.joinRequests, enabled: canJoin, refetchInterval: 5000 }).data ?? []
+  const joinsQ = useApiQuery({
+    queryKey: ['db', 'joinRequests'],
+    queryFn: api.joinRequests,
+    enabled: canJoin,
+    refetchInterval: 2000,
+    refetchOnWindowFocus: true,
+    refetchIntervalInBackground: true,
+  })
+  const joinHistoryQ = useApiQuery({
+    queryKey: ['db', 'joinHistory'],
+    queryFn: api.joinHistory,
+    enabled: canJoin,
+    refetchInterval: 5000,
+    refetchOnWindowFocus: true,
+    refetchIntervalInBackground: true,
+  })
+  const joins = joinsQ.data ?? []
+  const joinHistory = joinHistoryQ.data ?? []
 
   const myArea = schedules.find((s) => s.employeeId === user.id && s.date === dayjs().format('YYYY-MM-DD'))?.areaId
   const tableOk = (tid) => {
@@ -31,17 +58,38 @@ export default function ServicePage() {
     if (mine && t.areaId !== myArea) return false
     return !floorId || areas[t.areaId]?.floorId === floorId
   }
-  const open = reqs.filter((r) => r.status !== 'DONE' && tableOk(r.tableId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const tableLabel = (tid) => (tables[tid] ? `Bàn ${tables[tid].code}` : 'Mang đi')
+  const history = [
+    ...(canJoin ? joinHistory.filter((j) => tableOk(j.tableId)).map((j) => ({
+      id: `join-${j.id}`,
+      at: j.handledAt ?? j.createdAt,
+      title: <>Bàn {j.tableCode} · Vào bàn ({j.guestCount} khách) · {j.customerName ?? j.guestName ?? 'Khách lẻ'} <Tag color={JOIN_STATUS[j.status]?.[1] ?? 'default'}>{JOIN_STATUS[j.status]?.[0] ?? j.status}</Tag></>,
+      desc: [
+        `${since(j.handledAt ?? j.createdAt)} trước`,
+        j.handledBy && users[j.handledBy]?.fullName ? `${users[j.handledBy].fullName} xử lý` : null,
+        j.lines.length ? `${j.lines.map((l) => `${l.qty} ${l.name}`).join(', ')} · ${money(j.total)}` : null,
+        j.reason || null,
+      ].filter(Boolean).join(' · '),
+    })) : []),
+    ...(can('request:handle') ? reqs.filter((r) => r.status === 'DONE' && tableOk(r.tableId)).map((r) => ({
+      id: `req-${r.id}`,
+      at: r.doneAt ?? r.createdAt,
+      title: <>{tableLabel(r.tableId)} · {REQUEST_TYPE[r.type]} <StatusTag map={REQUEST_STATUS} value={r.status} /></>,
+      desc: [
+        `${since(r.doneAt ?? r.createdAt)} trước`,
+        r.handledBy && users[r.handledBy]?.fullName ? `${users[r.handledBy].fullName} xử lý` : null,
+      ].filter(Boolean).join(' · '),
+    })) : []),
+  ].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
 
   return (
     <>
-      <PageHeader title="Yêu cầu của khách" />
+      <PageHeader title="Yêu cầu của khách" extra={<Button icon={<RefreshCw size={15} />} loading={reqsQ.isFetching || joinsQ.isFetching || joinHistoryQ.isFetching} onClick={() => qc.invalidateQueries({ queryKey: ['db'] })}>Làm mới</Button>} />
       <Toolbar>
         <Select allowClear placeholder="Tầng" value={floorId} onChange={setFloorId} options={floors.map((f) => ({ value: f.id, label: f.name }))} />
         {myArea && <label className="switch-label"><Switch checked={mine} onChange={setMine} /> Chỉ {areas[myArea]?.name}</label>}
       </Toolbar>
-      <div>
+      <div className="space-y-4">
         {canJoin && (
           <section className="card">
             <h2 className="card-title">Khách chờ vào bàn ({joins.filter((j) => tableOk(j.tableId)).length})</h2>
@@ -64,18 +112,12 @@ export default function ServicePage() {
             )}</Rows>
           </section>
         )}
-        {can('request:handle') && (
-          <section className="card">
-            <h2 className="card-title">Yêu cầu của khách ({open.length})</h2>
-            <Rows data={open} empty="Không có yêu cầu">{(r) => (
-              <Row title={<>{tableLabel(r.tableId)} · {REQUEST_TYPE[r.type]} <StatusTag map={REQUEST_STATUS} value={r.status} /></>}
-                desc={`${since(r.createdAt)} trước${r.handledBy ? ` · ${users[r.handledBy]?.fullName} đã nhận` : ''}`}
-                extra={r.status === 'OPEN'
-                  ? <Button onClick={() => run(() => api.ackRequest(r.id, user.id))}>Nhận</Button>
-                  : <Button type="primary" onClick={() => run(() => api.doneRequest(r.id, user.id), 'Đã xong')}>Xong</Button>} />
-            )}</Rows>
-          </section>
-        )}
+        <section className="card">
+          <h2 className="card-title">Lịch sử đã xử lý ({history.length})</h2>
+          <Rows data={history} empty="Chưa có lịch sử xử lý">{(h) => (
+            <Row title={h.title} desc={h.desc} />
+          )}</Rows>
+        </section>
       </div>
     </>
   )

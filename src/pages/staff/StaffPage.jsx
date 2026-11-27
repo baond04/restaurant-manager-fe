@@ -34,32 +34,41 @@ function EmployeesTab() {
   const assignable = roles.filter((r) => r.code !== 'CUSTOMER' && (can('user:manage') || !r.locked))
   const editable = (u) => can('user:manage') || !roleMap[u.roleId]?.locked
   const crud = useCrud('users', 'nhân viên')
-  const [f, setF] = useState({ q: '', role: [], work: undefined, position: undefined })
+  const [f, setF] = useState({ q: '', role: [], work: undefined, position: undefined, sort: undefined })
   const set = (p) => setF((x) => ({ ...x, ...p }))
   const [editing, setEditing] = useState(null)
   const staff = users.filter((u) => u.kind === 'STAFF')
   const positions = [...new Set(staff.map((u) => u.position).filter(Boolean))]
-  const rows = staff.filter((u) => matches(f.q, u.fullName, u.email, u.phone) && (!f.role.length || f.role.includes(u.roleId ?? 0)) && (!f.work || u.workStatus === f.work) && (!f.position || u.position === f.position))
+  const filtered = staff.filter((u) => matches(f.q, u.fullName, u.email, u.phone) && (!f.role.length || f.role.includes(u.roleId ?? 0)) && (!f.work || u.workStatus === f.work) && (!f.position || u.position === f.position))
+  const rows = f.sort
+    ? [...filtered].sort((a, b) => (f.sort === 'name-asc' ? a.fullName.localeCompare(b.fullName) : f.sort === 'name-desc' ? b.fullName.localeCompare(a.fullName) : f.sort === 'hire-asc' ? (a.hireDate ?? '').localeCompare(b.hireDate ?? '') : (b.hireDate ?? '').localeCompare(a.hireDate ?? '')))
+    : filtered
 
   return (
     <>
-      <Toolbar onReset={() => setF({ q: '', role: [], work: undefined, position: undefined })}>
+      <Toolbar onReset={() => setF({ q: '', role: [], work: undefined, position: undefined, sort: undefined })}>
         <Input allowClear prefix={<Search size={16} />} placeholder="Tên, email, điện thoại" value={f.q} onChange={(e) => set({ q: e.target.value })} />
         <Select mode="multiple" allowClear placeholder="Vai trò" value={f.role} onChange={(v) => set({ role: v })} style={{ minWidth: 180 }}
           options={[{ value: 0, label: 'Không đăng nhập' }, ...roles.filter((r) => r.code !== 'CUSTOMER').map((r) => ({ value: r.id, label: r.name }))]} />
         <Select allowClear placeholder="Chức vụ" value={f.position} onChange={(v) => set({ position: v })} options={positions.map((p) => ({ value: p, label: p }))} />
         <Select allowClear placeholder="Tình trạng" value={f.work} onChange={(v) => set({ work: v })} options={toOptions(WORK_STATUS)} />
+        <Select allowClear placeholder="Sắp xếp" value={f.sort} onChange={(v) => set({ sort: v })} options={[
+          { value: 'name-asc', label: 'Tên A → Z' },
+          { value: 'name-desc', label: 'Tên Z → A' },
+          { value: 'hire-asc', label: 'Vào làm cũ → mới' },
+          { value: 'hire-desc', label: 'Vào làm mới → cũ' },
+        ]} />
         <div style={{ flex: 1 }} />
         {write && <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing({ workStatus: 'WORKING' })}>Thêm nhân viên</Button>}
       </Toolbar>
-      <Table rowKey="id" loading={isLoading} dataSource={rows} scroll={{ x: 900 }} pagination={{ hideOnSinglePage: true, pageSize: 20, showTotal: (n) => `${n} nhân viên` }} columns={[
-        { title: 'Họ tên', dataIndex: 'fullName', sorter: (a, b) => a.fullName.localeCompare(b.fullName), render: (v) => <b>{v}</b> },
-        { title: 'Chức vụ', dataIndex: 'position' },
-        { title: 'Vai trò', render: (_, u) => roleMap[u.roleId]?.name ?? <span className="muted">Không đăng nhập</span> },
-        { title: 'Email', dataIndex: 'email' },
-        { title: 'Điện thoại', dataIndex: 'phone' },
-        { title: 'Ngày vào làm', dataIndex: 'hireDate', render: fmtDate, sorter: (a, b) => (a.hireDate ?? '').localeCompare(b.hireDate ?? '') },
-        { title: 'Tình trạng', dataIndex: 'workStatus', render: (v) => <StatusTag map={WORK_STATUS} value={v} /> },
+      <Table rowKey="id" loading={isLoading} dataSource={rows} scroll={{ x: 900, y: 480 }} pagination={false} columns={[
+        { title: 'Họ tên', dataIndex: 'fullName', render: (v) => <b>{v}</b> },
+        { title: 'Chức vụ', dataIndex: 'position', width: 120 },
+        { title: 'Vai trò', width: 140, render: (_, u) => roleMap[u.roleId]?.name ?? <span className="muted">Không đăng nhập</span> },
+        { title: 'Email', dataIndex: 'email', width: 210 },
+        { title: 'Điện thoại', dataIndex: 'phone', width: 120 },
+        { title: 'Ngày vào làm', dataIndex: 'hireDate', width: 120, render: fmtDate },
+        { title: 'Tình trạng', dataIndex: 'workStatus', width: 130, render: (v) => <StatusTag map={WORK_STATUS} value={v} /> },
         write && { title: '', width: 90, render: (_, u) => editable(u) && u.id !== me.id && (
           <RowActions onEdit={() => setEditing(u)} onDelete={can('user:manage') ? () => crud.remove(u.id) : null} deleteTitle={`Xóa ${u.fullName}? Người đã có dữ liệu thì chuyển sang "Đã nghỉ việc".`} />
         ) },

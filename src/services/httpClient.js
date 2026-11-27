@@ -14,10 +14,13 @@ export class ApiError extends Error {
   }
 }
 
-/** Trang tại bàn (/ban) dùng token phiên bàn (sau khi nhân viên xác nhận), còn lại dùng token đăng nhập. */
+/** Trang tại bàn (/ban) dùng token phiên bàn khi đã vào bàn; chưa vào bàn vẫn dùng token đăng nhập để gắn tài khoản vào yêu cầu. */
 export const onTablePage = () => window.location.pathname.startsWith('/ban')
+function tableToken() {
+  return onTablePage() ? useTable.getState().session?.token : null
+}
 function currentToken() {
-  return onTablePage() ? useTable.getState().session?.token : useAuth.getState().token
+  return tableToken() || useAuth.getState().token
 }
 
 async function send(method, path, body, token) {
@@ -52,7 +55,7 @@ export function refreshSession(kind = authKind()) {
 }
 
 export async function http(method, path, body) {
-  const table = onTablePage()
+  const table = !!tableToken()
   try {
     return await send(method, path, body, currentToken())
   } catch (e) {

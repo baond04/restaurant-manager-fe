@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Money } from '@/components/brand'
@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/button'
 import { api } from '@/services/api'
 
 /**
- * Mã VietQR vào tài khoản nhà hàng, đúng số tiền máy chủ tính (đã gồm VAT, phụ thu) và nội dung DH{mã đơn}.
+ * Mã VietQR vào tài khoản nhà hàng, đúng số tiền máy chủ tính (gồm phụ thu nếu có) và nội dung DH{mã đơn}.
  * Chuyển xong khách bấm báo; thu ngân kiểm tra app ngân hàng rồi xác nhận, đơn đóng và hóa đơn tự sinh.
  */
 export function PayByQr({ orderId, onNotify, notified, pending }) {
+  const qc = useQueryClient()
   const [simulating, setSimulating] = useState(false)
   const q = useQuery({ queryKey: ['db', 'payment-qr', orderId], queryFn: () => api.paymentQr(orderId), retry: false })
   if (q.isLoading) return <p className="mt-3 text-center text-s5 text-ink-soft">Đang tạo mã…</p>
@@ -25,7 +26,7 @@ export function PayByQr({ orderId, onNotify, notified, pending }) {
         {notified ? 'Đã báo, thu ngân đang kiểm tra' : 'Tôi đã chuyển khoản'}
       </Button>
       {p.simulate && (
-        <Button variant="outline" className="mt-3 w-full" loading={simulating} onClick={() => { setSimulating(true); api.simulateTransfer(orderId).finally(() => setSimulating(false)) }}>
+        <Button variant="outline" className="mt-3 w-full" loading={simulating} onClick={() => { setSimulating(true); api.simulateTransfer(orderId).then(() => qc.invalidateQueries({ queryKey: ['db'] })).finally(() => setSimulating(false)) }}>
           Demo: giả lập ngân hàng báo đã nhận tiền
         </Button>
       )}

@@ -1,5 +1,5 @@
 import { Button, Form, Input, Tabs } from 'antd'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useState } from 'react'
 import PasswordInput from '@/components/common/PasswordInput'
 import { api, signIn } from '@/services/api'
@@ -11,6 +11,7 @@ import * as R from '@/utils/rules'
 export default function CustomerLogin() {
   const setSession = useAuth((s) => s.setSession)
   const nav = useNavigate()
+  const from = useLocation().state?.from || '/'
   const run = useRun()
   const [form] = Form.useForm()
   const [busy, setBusy] = useState(false)
@@ -18,10 +19,10 @@ export default function CustomerLogin() {
   const submit = ({ email, password }) => {
     setBusy(true)
     signIn(email.trim(), password, 'CUSTOMER')
-      .then(() => nav('/'), (e) => form.setFields([{ name: 'password', errors: [e.message] }]))
+      .then(() => nav(from, { replace: true }), (e) => form.setFields([{ name: 'password', errors: [e.message] }]))
       .finally(() => setBusy(false))
   }
-  const register = (v) => run(() => api.register({ fullName: v.fullName.trim(), email: v.email.trim(), phone: v.phone.trim(), password: v.password }), 'Đã tạo tài khoản').then((r) => { setSession(r); nav('/') }, () => {})
+  const register = (v) => run(() => api.register({ fullName: v.fullName.trim(), email: v.email.trim(), phone: v.phone.trim(), password: v.password }), 'Đã tạo tài khoản').then((r) => { setSession(r); nav(from, { replace: true }) }, () => {})
 
   return (
     <div className="auth-split">

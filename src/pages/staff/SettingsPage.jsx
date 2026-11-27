@@ -1,4 +1,4 @@
-import { Alert, Button, Form, Input, Spin } from 'antd'
+import { Button, Form, Input, Spin } from 'antd'
 import { useEffect } from 'react'
 import { api } from '@/services/api'
 import { useApiQuery, useRun } from '@/hooks/useApi'
@@ -11,9 +11,6 @@ const RULES = {
   phone: [{ required: true, message: 'Nhập số điện thoại' }, { pattern: /^[0-9 .+]{8,20}$/, message: '8–20 chữ số, được dùng dấu cách, dấu chấm' }],
   taxCode: [{ required: true, message: 'Nhập mã số thuế' }, { pattern: /^\d{10}(-\d{3})?$/, message: '10 số, chi nhánh thêm -3 số' }],
   openHours: [{ required: true, whitespace: true, message: 'Nhập giờ mở cửa' }, { max: 100, message: 'Tối đa 100 ký tự' }],
-  bankId: [{ required: true, message: 'Nhập mã ngân hàng' }, { pattern: /^[A-Za-z0-9]{2,12}$/, message: 'Mã VietQR, ví dụ MB, VCB, 970422' }],
-  bankAccount: [{ required: true, message: 'Nhập số tài khoản' }, { pattern: /^\d{6,20}$/, message: '6–20 chữ số' }],
-  accountName: [{ required: true, message: 'Nhập tên chủ tài khoản' }, { pattern: /^[A-Z0-9 ]{2,50}$/, message: 'Viết hoa không dấu, tối đa 50 ký tự' }],
   policies: [{ max: 3000, message: 'Tối đa 3000 ký tự' }],
 }
 
@@ -43,15 +40,6 @@ export default function SettingsPage() {
             <Form.Item name="address" label="Địa chỉ" rules={RULES.address}><Input maxLength={255} /></Form.Item>
             <Form.Item name="taxCode" label="Mã số thuế" rules={RULES.taxCode}><Input maxLength={14} /></Form.Item>
             <Form.Item name="openHours" label="Giờ mở cửa" rules={RULES.openHours}><Input maxLength={100} placeholder="10:00–22:00 hằng ngày" /></Form.Item>
-          </div>
-        </section>
-        <section className="card settings-section">
-          <h2 className="card-title">Tài khoản nhận chuyển khoản (VietQR)</h2>
-          <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Kiểm tra kỹ: khách chuyển tiền vào đúng tài khoản này khi quét mã trên hóa đơn và tại bàn." />
-          <div className="grid-3">
-            <Form.Item name="bankId" label="Mã ngân hàng" rules={RULES.bankId}><Input maxLength={12} placeholder="MB" /></Form.Item>
-            <Form.Item name="bankAccount" label="Số tài khoản" rules={RULES.bankAccount}><Input maxLength={20} inputMode="numeric" /></Form.Item>
-            <Form.Item name="accountName" label="Tên chủ tài khoản" rules={RULES.accountName} normalize={(v) => v?.toUpperCase()}><Input maxLength={50} placeholder="NHA HANG CAM" /></Form.Item>
           </div>
         </section>
         <section className="card settings-section">

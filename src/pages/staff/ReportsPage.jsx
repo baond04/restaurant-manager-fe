@@ -30,7 +30,7 @@ export default function ReportsPage() {
   const params = { ...dayRange(range), floorId }
   const q = useApiQuery({ queryKey: ['db', 'report', params], queryFn: () => api.reportSummary(params) })
   const d = q.data && view(q.data, range)
-  const exportRows = d && { revenue: d.revenueByDay, items: d.topItems, tables: d.ordersByArea, staff: d.byCashier, inventory: d.consumption, customers: d.byTier, ai: d.chatByDay }[tab]
+  const exportRows = d && { revenue: d.revenueByDay, items: d.topItems, tables: d.ordersByArea, staff: d.byCashier, inventory: d.consumption, customers: d.newByDay, ai: d.chatByDay }[tab]
 
   return (
     <>
@@ -110,13 +110,8 @@ export default function ReportsPage() {
               <div className="stats">
                 <Stat label="Khách mới" value={d.newCustomers} />
                 <Stat label="Khách quay lại" value={d.returningCustomers} />
-                <Stat label="Điểm đã cấp" value={d.pointsEarned} />
-                <Stat label="Điểm đã dùng" value={d.pointsUsed} />
               </div>
-              <div className="grid-2">
-                <ChartCard title="Khách theo hạng" kind="hbar" data={d.byTier} valueLabel="Khách" />
-                <ChartCard title="Khách đăng ký mới theo ngày" data={d.newByDay} valueLabel="Khách" />
-              </div>
+              <ChartCard title="Khách đăng ký mới theo ngày" data={d.newByDay} valueLabel="Khách" />
             </>
           ) },
           { key: 'ai', label: 'Trợ lý AI', children: (

@@ -144,7 +144,7 @@ export const api = {
   },
 
   // --- Thanh toán
-  async payBill(orderId, { voucherId, pointsUsed = 0, method, cashierId }) {
+  async payBill(orderId, { voucherId, method, cashierId }) {
     const o = find('orders', orderId)
     if (o.status !== 'OPEN') fail('Đơn đã đóng')
     const lines = db.orderItems.filter((l) => l.orderId === orderId)
@@ -152,14 +152,11 @@ export const api = {
     const table = o.tableId ? find('tables', o.tableId) : null
     const area = table ? find('areas', table.areaId) : null
     const voucher = voucherId ? find('vouchers', voucherId) : null
-    const customer = o.customerId ? find('users', o.customerId) : null
-    if (pointsUsed > (customer?.points || 0)) fail('Khách không đủ điểm')
-    const b = calcBill({ lines, area, voucher, pointsUsed })
+    const b = calcBill({ lines, area, voucher })
     if (voucher && !b.discount) fail('Voucher không áp dụng được cho hóa đơn này')
-    const bill = { id: nextId(), orderId, voucherId: voucher?.id ?? null, ...b, pointsUsed, method, status: 'PAID', cashierId, paidAt: nowIso() }
+    const bill = { id: nextId(), orderId, voucherId: voucher?.id ?? null, ...b, method, status: 'PAID', cashierId, paidAt: nowIso() }
     db.bills.push(bill)
     if (voucher) voucher.usedCount++
-    if (customer) customer.points = customer.points - pointsUsed + b.pointsEarned
     Object.assign(o, { status: 'COMPLETED', closedAt: nowIso() })
     if (table) table.status = 'CLEANING'
     db.serviceRequests.filter((s) => s.orderId === orderId && s.status !== 'DONE').forEach((s) => Object.assign(s, { status: 'DONE', doneAt: nowIso() }))

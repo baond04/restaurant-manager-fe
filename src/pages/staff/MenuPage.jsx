@@ -11,6 +11,12 @@ import { matches, money } from '@/utils/format'
 import * as R from '@/utils/rules'
 
 const PRICE_RANGES = [[0, 50000, 'Dưới 50.000đ'], [50000, 100000, '50.000–100.000đ'], [100000, 200000, '100.000–200.000đ'], [200000, Infinity, 'Trên 200.000đ']]
+const SORT_OPTIONS = [
+  { value: 'name-asc', label: 'Tên A → Z' },
+  { value: 'name-desc', label: 'Tên Z → A' },
+  { value: 'price-asc', label: 'Giá tăng dần' },
+  { value: 'price-desc', label: 'Giá giảm dần' },
+]
 
 export default function MenuPage() {
   const [tab, setTab] = useState('items')
@@ -35,31 +41,35 @@ function ItemsTab() {
   const { data: ingredients } = useCol('ingredients')
   const catMap = byId(cats), tagMap = byId(tags)
   const crud = useCrud('items', 'món')
-  const [f, setF] = useState({ q: '', cats: [], tag: undefined, avail: undefined, price: undefined })
+  const [f, setF] = useState({ q: '', cats: [], tag: undefined, avail: undefined, price: undefined, sort: undefined })
   const set = (p) => setF((x) => ({ ...x, ...p }))
   const [editing, setEditing] = useState(null)
 
-  const data = items.filter((i) => matches(f.q, i.name) && (!f.cats.length || f.cats.includes(i.categoryId)) && (!f.tag || i.tagIds.includes(f.tag))
+  const filtered = items.filter((i) => matches(f.q, i.name) && (!f.cats.length || f.cats.includes(i.categoryId)) && (!f.tag || i.tagIds.includes(f.tag))
     && (f.avail === undefined || i.isAvailable === f.avail) && (f.price === undefined || (i.price >= PRICE_RANGES[f.price][0] && i.price < PRICE_RANGES[f.price][1])))
+  const data = f.sort
+    ? [...filtered].sort((a, b) => (f.sort === 'name-asc' ? a.name.localeCompare(b.name) : f.sort === 'name-desc' ? b.name.localeCompare(a.name) : f.sort === 'price-asc' ? a.price - b.price : b.price - a.price))
+    : filtered
 
   return (
     <>
-      <Toolbar onReset={() => setF({ q: '', cats: [], tag: undefined, avail: undefined, price: undefined })}>
+      <Toolbar onReset={() => setF({ q: '', cats: [], tag: undefined, avail: undefined, price: undefined, sort: undefined })}>
         <Input allowClear prefix={<Search size={16} />} placeholder="Tìm món" value={f.q} onChange={(e) => set({ q: e.target.value })} />
         <Select mode="multiple" allowClear placeholder="Danh mục" value={f.cats} onChange={(v) => set({ cats: v })} options={cats.map((c) => ({ value: c.id, label: c.name }))} style={{ minWidth: 200 }} />
         <Select allowClear showSearch={{ optionFilterProp: 'label' }} placeholder="Tag" value={f.tag} onChange={(v) => set({ tag: v })} options={tags.map((t) => ({ value: t.id, label: t.name }))} />
         <Select allowClear placeholder="Giá" value={f.price} onChange={(v) => set({ price: v })} options={PRICE_RANGES.map(([, , l], i) => ({ value: i, label: l }))} />
         <Select allowClear placeholder="Tình trạng" value={f.avail} onChange={(v) => set({ avail: v })} options={[{ value: true, label: 'Còn món' }, { value: false, label: 'Hết món' }]} />
+        <Select allowClear placeholder="Sắp xếp" value={f.sort} onChange={(v) => set({ sort: v })} options={SORT_OPTIONS} />
         <div style={{ flex: 1 }} />
         {write && <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing({ isAvailable: true, tagIds: [], recipe: [], prepMinutes: 10 })}>Thêm món</Button>}
       </Toolbar>
-      <Table rowKey="id" loading={isLoading} dataSource={data} scroll={{ x: 900 }} pagination={{ hideOnSinglePage: true, pageSize: 10, showSizeChanger: true, showTotal: (n) => `${n} món` }} columns={[
-        { title: 'Món', render: (_, i) => <Space><ItemThumb item={i} size={40} /><b>{i.name}</b></Space>, sorter: (a, b) => a.name.localeCompare(b.name) },
-        { title: 'Danh mục', render: (_, i) => catMap[i.categoryId]?.name },
-        { title: 'Giá', dataIndex: 'price', className: 'num', render: money, sorter: (a, b) => a.price - b.price },
-        { title: 'Tag', render: (_, i) => i.tagIds.map((t) => <Tag key={t}>{tagMap[t]?.name}</Tag>) },
-        { title: 'Thời gian làm', dataIndex: 'prepMinutes', className: 'num', render: (v) => `${v} phút` },
-        { title: 'Còn món', dataIndex: 'isAvailable', render: (v, i) => <Switch size="small" checked={v} disabled={!write} onChange={(on) => crud.save(i, { isAvailable: on })} aria-label="Còn món" /> },
+      <Table className="fixed-row-table" tableLayout="fixed" rowKey="id" loading={isLoading} dataSource={data} scroll={{ x: 960, y: 480 }} pagination={false} columns={[
+        { title: 'Món', width: 240, ellipsis: true, render: (_, i) => <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}><ItemThumb item={i} size={40} /><b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.name}</b></div> },
+        { title: 'Danh mục', width: 140, ellipsis: true, render: (_, i) => catMap[i.categoryId]?.name },
+        { title: 'Giá', width: 110, dataIndex: 'price', className: 'num', render: money },
+        { title: 'Tag', width: 240, render: (_, i) => <div style={{ display: 'flex', gap: 4, flexWrap: 'nowrap', overflow: 'hidden' }}>{i.tagIds.map((t) => <Tag key={t}>{tagMap[t]?.name}</Tag>)}</div> },
+        { title: 'Thời gian làm', width: 120, dataIndex: 'prepMinutes', className: 'num', render: (v) => `${v} phút` },
+        { title: 'Còn món', width: 90, dataIndex: 'isAvailable', render: (v, i) => <Switch size="small" checked={v} disabled={!write} onChange={(on) => crud.save(i, { isAvailable: on })} aria-label="Còn món" /> },
         write && { title: '', width: 90, render: (_, i) => <RowActions onEdit={() => setEditing(i)} onDelete={() => crud.remove(i.id)} deleteTitle={`Xóa ${i.name}? Hóa đơn cũ vẫn giữ món này.`} /> },
       ].filter(Boolean)} />
 
@@ -149,10 +159,10 @@ function TagsTab() {
         <div style={{ flex: 1 }} />
         {write && <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing({ type: 'TASTE' })}>Thêm tag</Button>}
       </Toolbar>
-      <Table rowKey="id" dataSource={tags.filter((t) => matches(q, t.name) && (!type || t.type === type))} pagination={{ hideOnSinglePage: true, pageSize: 10 }} columns={[
+      <Table rowKey="id" dataSource={tags.filter((t) => matches(q, t.name) && (!type || t.type === type))} pagination={false} scroll={{ x: 560, y: 480 }} columns={[
         { title: 'Tên', dataIndex: 'name' },
-        { title: 'Loại', dataIndex: 'type', render: (v) => TAG_TYPE[v] },
-        { title: 'Số món', className: 'num', render: (_, t) => items.filter((i) => i.tagIds.includes(t.id)).length },
+        { title: 'Loại', dataIndex: 'type', width: 150, render: (v) => TAG_TYPE[v] },
+        { title: 'Số món', width: 100, className: 'num', render: (_, t) => items.filter((i) => i.tagIds.includes(t.id)).length },
         write && { title: '', width: 90, render: (_, t) => <RowActions onEdit={() => setEditing(t)} onDelete={() => crud.remove(t.id)} deleteTitle="Xóa tag và gỡ khỏi các món?" /> },
       ].filter(Boolean)} />
       {editing && (

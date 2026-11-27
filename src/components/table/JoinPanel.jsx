@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { CircleAlert, Hourglass } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
@@ -23,6 +23,8 @@ export function JoinPanel({ lines = [], submitLabel = 'Gửi yêu cầu vào bà
 
 function JoinForm({ lines, submitLabel }) {
   const me = useCustomer()
+  const nav = useNavigate()
+  const location = useLocation()
   const setRequest = useTable((s) => s.setRequest)
   const [tableCode, setTableCode] = useState('')
   const { data: tables } = useCol('tables')
@@ -39,6 +41,11 @@ function JoinForm({ lines, submitLabel }) {
 
   const submit = async (e) => {
     e.preventDefault()
+    if (!me) {
+      toast.info('Vui lòng đăng nhập để tiếp tục')
+      nav('/login', { state: { from: `${location.pathname}${location.search}` } })
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -57,7 +64,7 @@ function JoinForm({ lines, submitLabel }) {
         {() => <Combobox value={tableCode} onChange={(v) => { setTableCode(v); setError('') }} options={options} placeholder={options.length ? 'Chọn bàn' : 'Hiện không còn bàn trống, vui lòng báo nhân viên'} aria-label="Bàn bạn đang ngồi" className="h-12 text-s2 font-semibold" />}
       </Field>
       {!me && (
-        <Field label="Tên của bạn (không bắt buộc)" hint="Để nhân viên gọi đúng khách. Đăng nhập để tích điểm và lưu lịch sử ăn.">
+        <Field label="Tên của bạn (không bắt buộc)" hint="Để nhân viên gọi đúng khách. Đăng nhập để lưu lịch sử ăn.">
           {(f) => <Input {...f} value={guestName} onChange={(e) => setGuestName(e.target.value)} maxLength={100} autoComplete="name" />}
         </Field>
       )}

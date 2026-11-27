@@ -11,9 +11,6 @@ import { LoadMore, PageHeader, RowActions, StatusTag, Toolbar } from '@/componen
 import { ACCOUNT_STATUS, toOptions } from '@/constants'
 import { fmtDate, fmtDateTime, money } from '@/utils/format'
 
-export const TIERS = { GOLD: ['Vàng', 'gold'], SILVER: ['Bạc', 'default'], BRONZE: ['Đồng', 'orange'] }
-export const tierOf = (points) => (points >= 500 ? 'GOLD' : points >= 200 ? 'SILVER' : 'BRONZE')
-
 export default function CustomersPage() {
   const { can } = useStaff()
   return (
@@ -30,25 +27,21 @@ export default function CustomersPage() {
 /** Khách hàng: lọc ở máy chủ, lượt ăn và tổng chi tính bằng SQL, tải từng trang (phân trang theo con trỏ). */
 function CustomersTab() {
   const [q, setQ] = useState('')
-  const [tier, setTier] = useState()
   const [status, setStatus] = useState()
   const [range, setRange] = useState(null)
   const [detail, setDetail] = useState(null)
-  const page = usePaged('customers', { q: useDebounced(q.trim()), tier, status, ...dayRange(range) })
+  const page = usePaged('customers', { q: useDebounced(q.trim()), status, ...dayRange(range) })
 
   return (
     <>
-      <Toolbar onReset={() => { setQ(''); setTier(); setStatus(); setRange(null) }}>
+      <Toolbar onReset={() => { setQ(''); setStatus(); setRange(null) }}>
         <Input allowClear prefix={<Search size={16} />} placeholder="Tên, điện thoại, email" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select allowClear placeholder="Hạng" value={tier} onChange={setTier} options={toOptions(TIERS)} />
         <Select allowClear placeholder="Tài khoản" value={status} onChange={setStatus} options={toOptions(ACCOUNT_STATUS)} />
         <DatePicker.RangePicker value={range} onChange={setRange} format="DD/MM/YYYY" placeholder={['Đăng ký từ', 'đến']} />
       </Toolbar>
       <Table rowKey="id" loading={page.isLoading} dataSource={page.rows} scroll={{ x: 900 }} rowClassName="clickable-row" onRow={(u) => ({ onClick: () => setDetail(u) })} pagination={false} columns={[
         { title: 'Họ tên', dataIndex: 'fullName', render: (v) => <b>{v}</b> },
         { title: 'Điện thoại', dataIndex: 'phone' },
-        { title: 'Hạng', render: (_, u) => <StatusTag map={TIERS} value={tierOf(u.points)} /> },
-        { title: 'Điểm', dataIndex: 'points', className: 'num' },
         { title: 'Lượt ăn', dataIndex: 'visits', className: 'num' },
         { title: 'Tổng chi', dataIndex: 'spend', className: 'num', render: money },
         { title: 'Đăng ký', dataIndex: 'createdAt', render: fmtDate },
@@ -60,7 +53,7 @@ function CustomersTab() {
           <>
             <Descriptions column={1} size="small" items={[
               { label: 'Email', children: detail.email }, { label: 'Điện thoại', children: detail.phone },
-              { label: 'Điểm', children: `${detail.points} (${TIERS[tierOf(detail.points)][0]})` }, { label: 'Tổng chi', children: money(detail.spend) },
+              { label: 'Tổng chi', children: money(detail.spend) },
             ]} />
             <CustomerBills customerId={detail.id} />
           </>

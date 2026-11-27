@@ -22,7 +22,7 @@ export default function ChartCard({ title, data, kind = 'bar', fmt = (v) => v, v
       {view === 'table' ? (
         <Table size="small" rowKey="label" dataSource={data} pagination={data.length > 8 ? { pageSize: 8 } : false} columns={[
           { title: 'Mục', dataIndex: 'label' },
-          { title: valueLabel, dataIndex: 'value', className: 'num', render: fmt, sorter: (a, b) => a.value - b.value },
+          { title: valueLabel, dataIndex: 'value', className: 'num', render: fmt },
         ]} />
       ) : (
         <div style={{ height: kind === 'hbar' ? Math.max(160, data.length * 30) : height }} role="img" aria-label={title}>

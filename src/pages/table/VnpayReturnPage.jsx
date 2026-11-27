@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCheck, CircleAlert } from 'lucide-react'
+import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Money } from '@/components/brand'
 import { PageLoader } from '@/components/data/EmptyState'
@@ -11,11 +12,15 @@ import { api } from '@/services/api'
  * máy chủ ghi một lần theo mã giao dịch nên tải lại trang không thu hai lần.
  */
 export default function VnpayReturnPage() {
+  const qc = useQueryClient()
   const { search } = useLocation()
   const q = useQuery({ queryKey: ['vnpay-return', search], queryFn: () => api.vnpayReturn(search), retry: false, staleTime: Infinity })
-  if (q.isLoading) return <PageLoader className="min-h-[60dvh]" />
   const r = q.data ?? { result: 'INVALID', message: q.error?.message ?? 'Không đọc được kết quả thanh toán' }
   const ok = r.result === 'PAID' || r.result === 'ALREADY_CLOSED'
+  useEffect(() => {
+    if (ok) qc.invalidateQueries({ queryKey: ['db'] })
+  }, [ok, qc])
+  if (q.isLoading) return <PageLoader className="min-h-[60dvh]" />
   return (
     <div className="mx-auto max-w-lg px-4 py-16 text-center">
       <div className={`rounded-site p-8 ${ok ? 'bg-brand-100' : 'bg-mute'}`}>

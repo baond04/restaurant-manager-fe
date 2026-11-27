@@ -1,34 +1,30 @@
-import { Button, Empty, Form, Input, Modal, Popconfirm, Rate, Select, Table, Tabs, Tag } from 'antd'
-import { CalendarDays, Clock, Monitor, Pencil, ReceiptText, Smartphone, UserRound, Users } from 'lucide-react'
+import { Button, Empty, Form, Input, Modal, Popconfirm, Rate, Select, Tabs, Tag } from 'antd'
+import { CalendarDays, Clock, Pencil, ReceiptText, UserRound, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import PasswordInput from '@/components/common/PasswordInput'
 import { confirmRule, passwordRule } from '@/utils/password'
 import { api } from '@/services/api'
-import { byId, useApiQuery, useCol, usePaged, useRun } from '@/hooks/useApi'
+import { byId, useCol, usePaged, useRun } from '@/hooks/useApi'
 import { useCustomer } from '@/stores/authStore'
 import { LoadMore, StatusTag } from '@/components/common/ui'
 import { RES_STATUS } from '@/constants'
 import { dayjs, fmtDateTime, money } from '@/utils/format'
-import { TIERS, tierOf } from '@/pages/staff/CustomersPage'
 import * as R from '@/utils/rules'
 
-const NEXT_TIER = { BRONZE: ['SILVER', 200], SILVER: ['GOLD', 500] }
 const card = 'rounded-site border border-brand-100 bg-white p-4 sm:p-5'
 
 export default function AccountPage() {
   const me = useCustomer()
   const [params, setParams] = useSearchParams()
-  // Hồ sơ mới nhất từ máy chủ (điểm đổi sau mỗi lần thanh toán); phiên đăng nhập chỉ là bản lúc đăng nhập
+  // Hồ sơ mới nhất từ máy chủ; phiên đăng nhập chỉ là bản lúc đăng nhập
   const fresh = useCol('users', { enabled: !!me }).data[0]
   if (!me) return <Navigate to="/login" replace />
   const u = fresh ?? me
   const tabs = [
     { key: 'reservations', label: 'Đặt bàn', children: <MyReservations /> },
     { key: 'orders', label: 'Lịch sử ăn', children: <MyOrders /> },
-    { key: 'points', label: 'Điểm thưởng', children: <MyPoints points={u.points} /> },
     { key: 'profile', label: 'Thông tin', children: <div className="grid gap-6 lg:grid-cols-2"><Profile me={u} /><ChangePassword /></div> },
-    { key: 'sessions', label: 'Thiết bị', children: <Sessions /> },
   ]
   const tab = tabs.some((t) => t.key === params.get('tab')) ? params.get('tab') : tabs[0].key
   return (
@@ -39,24 +35,14 @@ export default function AccountPage() {
   )
 }
 
-/** Tên, hạng thành viên và tiến độ lên hạng kế tiếp. */
+/** Tên và thông tin liên hệ tài khoản. */
 function Header({ u }) {
-  const tier = tierOf(u.points)
-  const next = NEXT_TIER[tier]
-  const pct = next ? Math.min(100, Math.round((u.points / next[1]) * 100)) : 100
   return (
     <section className="flex flex-wrap items-center gap-5 rounded-site bg-brand-700 p-5 text-white sm:p-6">
       <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white text-brand-700"><UserRound size={30} aria-hidden="true" /></span>
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-d4 font-extrabold">{u.fullName}</h1>
         <p className="text-s4 text-brand-100">{[u.email, u.phone].filter(Boolean).join(' · ')}</p>
-      </div>
-      <div className="w-full sm:w-72">
-        <p className="flex items-baseline justify-between text-s4"><span>Hạng <b>{TIERS[tier][0]}</b></span><span className="tabular-nums"><b className="text-s2">{u.points}</b> điểm</span></p>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-brand-900/40" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Tiến độ lên hạng">
-          <div className="h-full rounded-full bg-white" style={{ width: `${pct}%` }} />
-        </div>
-        <p className="mt-1.5 text-s6 text-brand-100">{next ? `Còn ${next[1] - u.points} điểm để lên hạng ${TIERS[next[0]][0]}` : 'Bạn đang ở hạng cao nhất'}</p>
       </div>
     </section>
   )
@@ -111,7 +97,7 @@ function MyReservations() {
 function MyOrders() {
   const run = useRun()
   const nav = useNavigate()
-  const page = usePaged('myOrders', {}, { limit: 5 })
+  const page = usePaged('myOrders', {}, { limit: 5, refetchInterval: 5_000, refetchOnMount: 'always', refetchOnWindowFocus: true })
   const items = byId(useCol('items').data)
   const [rating, setRating] = useState(null)
   if (!page.isLoading && !page.rows.length) {
@@ -184,27 +170,6 @@ function ReviewModal({ itemName, initial, onClose, onSubmit }) {
   )
 }
 
-const POINT_REASON = { EARN: 'Tích điểm', REDEEM: 'Dùng điểm', VOID_EARN: 'Thu lại do hủy hóa đơn', VOID_REDEEM: 'Hoàn điểm do hủy hóa đơn' }
-
-function MyPoints({ points }) {
-  const q = useApiQuery({ queryKey: ['db', 'myPoints'], queryFn: api.myPoints })
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className={card}><p className="text-s5 text-ink-soft">Điểm hiện có</p><p className="text-d3 font-extrabold text-brand-800 tabular-nums">{points}</p></div>
-        <div className={card}><p className="text-s5 text-ink-soft">Quy đổi</p><p className="text-s3 font-semibold text-ink">1 điểm = 1.000đ khi thanh toán</p></div>
-        <div className={card}><p className="text-s5 text-ink-soft">Tích lũy</p><p className="text-s3 font-semibold text-ink">10.000đ thanh toán = 1 điểm</p></div>
-      </div>
-      <Table rowKey={(r, i) => `${r.billId}-${r.reason}-${i}`} loading={q.isLoading} dataSource={q.data ?? []} pagination={{ hideOnSinglePage: true, pageSize: 10 }} scroll={{ x: 520 }} columns={[
-        { title: 'Thời gian', dataIndex: 'createdAt', render: fmtDateTime },
-        { title: 'Nội dung', dataIndex: 'reason', render: (v) => POINT_REASON[v] ?? v },
-        { title: 'Hóa đơn', dataIndex: 'billNo' },
-        { title: 'Điểm', dataIndex: 'delta', className: 'num', render: (v) => <b style={{ color: v > 0 ? '#15803d' : '#b91c1c' }}>{v > 0 ? `+${v}` : v}</b> },
-      ]} locale={{ emptyText: 'Chưa có giao dịch điểm' }} />
-    </div>
-  )
-}
-
 function ChangePassword() {
   const run = useRun()
   const [form] = Form.useForm()
@@ -212,7 +177,7 @@ function ChangePassword() {
     <section className={card}>
       <h2 className="mb-4 text-s2 font-bold text-ink">Đổi mật khẩu</h2>
       <Form form={form} layout="vertical" requiredMark={false}
-        onFinish={({ oldPassword, newPassword }) => run(() => api.changePassword(oldPassword, newPassword), 'Đã đổi mật khẩu, các thiết bị khác đã bị đăng xuất').then(() => form.resetFields(), () => {})}>
+        onFinish={({ oldPassword, newPassword }) => run(() => api.changePassword(oldPassword, newPassword), 'Đã đổi mật khẩu').then(() => form.resetFields(), () => {})}>
         <Form.Item name="oldPassword" label="Mật khẩu hiện tại" rules={[{ required: true, message: 'Nhập mật khẩu hiện tại' }]}><Input.Password autoComplete="current-password" /></Form.Item>
         <Form.Item name="newPassword" label="Mật khẩu mới" dependencies={['oldPassword']} rules={[{ required: true, message: 'Nhập mật khẩu mới' }, passwordRule,
           ({ getFieldValue }) => ({ validator: (_, v) => (v && v === getFieldValue('oldPassword') ? Promise.reject(new Error('Mật khẩu mới phải khác mật khẩu cũ')) : Promise.resolve()) })]}>
@@ -263,45 +228,6 @@ function Profile({ me }) {
             </div>
           </Form>
         )}
-    </section>
-  )
-}
-
-/** Tên ngắn gọn từ User-Agent, ví dụ "Chrome trên Windows". */
-// Thứ tự quan trọng: UA của Edge, Opera có chữ "Chrome"; UA của Chrome có chữ "Safari".
-const BROWSERS = [[/Edg\//, 'Edge'], [/OPR\//, 'Opera'], [/Chrome\//, 'Chrome'], [/Firefox\//, 'Firefox'], [/Safari\//, 'Safari']]
-const SYSTEMS = [[/iPhone|iPad/, 'iPhone'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS/, 'macOS'], [/Linux/, 'Linux']]
-const pick = (list, ua, fallback) => list.find(([re]) => re.test(ua))?.[1] ?? fallback
-
-function deviceName(ua = '') {
-  return { name: `${pick(BROWSERS, ua, 'Trình duyệt')} trên ${pick(SYSTEMS, ua, 'máy không rõ')}`, mobile: /iPhone|iPad|Android/.test(ua) }
-}
-
-/** Phiên đăng nhập thật (refresh token còn hiệu lực trong Redis); đăng xuất từ xa từng thiết bị. */
-function Sessions() {
-  const run = useRun()
-  const q = useApiQuery({ queryKey: ['db', 'sessions'], queryFn: api.sessions })
-  const list = q.data ?? []
-  const others = list.filter((s) => !s.current)
-  return (
-    <section className={`${card} max-w-2xl`}>
-      <ul className="list-none divide-y divide-brand-100 p-0">
-        {list.map((s) => {
-          const d = deviceName(s.device)
-          const Icon = d.mobile ? Smartphone : Monitor
-          return (
-            <li key={s.id} className="flex items-center gap-3 py-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700"><Icon size={19} aria-hidden="true" /></span>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-ink">{d.name}</p>
-                <p className="text-s5 text-ink-soft">IP {s.ip || 'không rõ'} · đăng nhập {fmtDateTime(s.createdAt)}</p>
-              </div>
-              {s.current ? <Tag color="green">Thiết bị này</Tag> : <Button size="small" onClick={() => run(() => api.revokeSession(s.id), 'Đã đăng xuất thiết bị').catch(() => {})}>Đăng xuất</Button>}
-            </li>
-          )
-        })}
-      </ul>
-      {others.length > 0 && <Button danger className="mt-3" onClick={() => run(() => Promise.all(others.map((s) => api.revokeSession(s.id))), 'Đã đăng xuất thiết bị khác').catch(() => {})}>Đăng xuất mọi thiết bị khác</Button>}
     </section>
   )
 }

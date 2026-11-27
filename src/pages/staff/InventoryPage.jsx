@@ -78,25 +78,44 @@ function IngredientsTab() {
   const [q, setQ] = useState('')
   const [low, setLow] = useState()
   const [unit, setUnit] = useState()
+  const [sort, setSort] = useState()
   const [editing, setEditing] = useState(null)
   const units = [...new Set(data.map((g) => g.unit))]
-  const rows = data.filter((g) => matches(q, g.name) && (low === undefined || (g.stock < g.minStock) === low) && (!unit || g.unit === unit))
+  const filtered = data.filter((g) => matches(q, g.name) && (low === undefined || (g.stock < g.minStock) === low) && (!unit || g.unit === unit))
+  const rows = sort
+    ? [...filtered].sort((a, b) => (
+      sort === 'name-asc' ? a.name.localeCompare(b.name)
+        : sort === 'name-desc' ? b.name.localeCompare(a.name)
+          : sort === 'stock-asc' ? a.stock / (a.minStock || 1) - b.stock / (b.minStock || 1)
+            : sort === 'stock-desc' ? b.stock / (b.minStock || 1) - a.stock / (a.minStock || 1)
+              : sort === 'val-asc' ? a.stock * a.cost - b.stock * b.cost
+                : b.stock * b.cost - a.stock * a.cost
+    ))
+    : filtered
   return (
     <>
-      <Toolbar onReset={() => { setQ(''); setLow(); setUnit() }}>
+      <Toolbar onReset={() => { setQ(''); setLow(); setUnit(); setSort() }}>
         <Input allowClear prefix={<Search size={16} />} placeholder="Tìm nguyên liệu" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select allowClear placeholder="Mức tồn" value={low} onChange={setLow} options={[{ value: true, label: 'Dưới mức tối thiểu' }, { value: false, label: 'Đủ' }]} />
         <Select allowClear placeholder="Đơn vị" value={unit} onChange={setUnit} options={units.map((u) => ({ value: u, label: u }))} />
+        <Select allowClear placeholder="Sắp xếp" value={sort} onChange={setSort} options={[
+          { value: 'name-asc', label: 'Tên A → Z' },
+          { value: 'name-desc', label: 'Tên Z → A' },
+          { value: 'stock-asc', label: 'Tồn thấp → cao' },
+          { value: 'stock-desc', label: 'Tồn cao → thấp' },
+          { value: 'val-asc', label: 'Giá trị tồn tăng' },
+          { value: 'val-desc', label: 'Giá trị tồn giảm' },
+        ]} />
         <div style={{ flex: 1 }} />
         {write && <Button type="primary" icon={<Plus size={16} />} onClick={() => setEditing({ stock: 0, minStock: 1 })}>Thêm nguyên liệu</Button>}
       </Toolbar>
-      <Table rowKey="id" loading={isLoading} dataSource={rows} pagination={{ hideOnSinglePage: true, pageSize: 10, showTotal: (n) => `${n} nguyên liệu` }} scroll={{ x: 760 }} columns={[
-        { title: 'Tên', dataIndex: 'name', sorter: (a, b) => a.name.localeCompare(b.name) },
-        { title: 'Đơn vị', dataIndex: 'unit' },
-        { title: 'Tồn', dataIndex: 'stock', className: 'num', sorter: (a, b) => a.stock / a.minStock - b.stock / b.minStock, render: (v, g) => <span className={v < g.minStock ? 'text-bad' : ''}>{v}{v < g.minStock && ' (thiếu)'}</span> },
-        { title: 'Tối thiểu', dataIndex: 'minStock', className: 'num' },
-        { title: 'Giá nhập', dataIndex: 'cost', className: 'num', render: money },
-        { title: 'Giá trị tồn', className: 'num', render: (_, g) => money(g.stock * g.cost), sorter: (a, b) => a.stock * a.cost - b.stock * b.cost },
+      <Table rowKey="id" loading={isLoading} dataSource={rows} pagination={false} scroll={{ x: 760, y: 480 }} columns={[
+        { title: 'Tên', dataIndex: 'name' },
+        { title: 'Đơn vị', dataIndex: 'unit', width: 90 },
+        { title: 'Tồn', dataIndex: 'stock', width: 120, className: 'num', render: (v, g) => <span className={v < g.minStock ? 'text-bad' : ''}>{v}{v < g.minStock && ' (thiếu)'}</span> },
+        { title: 'Tối thiểu', dataIndex: 'minStock', width: 100, className: 'num' },
+        { title: 'Giá nhập', dataIndex: 'cost', width: 120, className: 'num', render: money },
+        { title: 'Giá trị tồn', width: 130, className: 'num', render: (_, g) => money(g.stock * g.cost) },
         write && { title: '', width: 90, render: (_, g) => <RowActions onEdit={() => setEditing(g)} onDelete={() => crud.remove(g.id)} /> },
       ].filter(Boolean)} />
       {editing && (

@@ -3,12 +3,12 @@ import { Suspense, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Logo } from '@/components/brand'
+import SiteFooter from '@/components/common/SiteFooter'
 import { PageLoader } from '@/components/data/EmptyState'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import ChatWidget from '@/components/chat/ChatWidget'
 import JoinDialog from '@/components/table/JoinDialog'
-import { usePublicSettings } from '@/hooks/useApi'
 import { signOut } from '@/services/api'
 import { useAreaSession } from '@/services/httpClient'
 import { useCustomer } from '@/stores/authStore'
@@ -24,7 +24,6 @@ export default function SiteLayout() {
   // Trang khách chỉ dùng phiên khách (cookie riêng); đang giữ phiên nhân viên thì đổi sang phiên khách
   const ready = useAreaSession('CUSTOMER')
   const me = useCustomer()
-  const info = usePublicSettings()
   const session = useTable((s) => s.session)
   const add = useCart((s) => s.add)
   const nav = useNavigate()
@@ -58,16 +57,7 @@ export default function SiteLayout() {
 
       <main className="flex-1 pb-20 lg:pb-0"><Suspense fallback={<PageLoader className="min-h-[60dvh]" />}><Outlet /></Suspense></main>
 
-      <footer className="border-t border-brand-100 pb-20 lg:pb-0">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-s5 text-ink-soft sm:px-6 lg:px-8">
-          <span>{info ? `${info.name} · ${info.address} · ${info.phone} · ${info.openHours}` : 'Nhà Hàng Cam'}</span>
-          <span className="flex gap-4">
-            <Link to="/contact" className="hover:text-brand-700">Liên hệ</Link>
-            <Link to="/credits" className="hover:text-brand-700">Nguồn ảnh</Link>
-            <Link to="/staff/login" className="hover:text-brand-700">Nhân viên</Link>
-          </span>
-        </div>
-      </footer>
+      <SiteFooter className="pb-20 lg:pb-0" />
 
       <BottomNav session={session} onTable={toTable} />
       <button type="button" aria-label="Hỏi trợ lý" onClick={() => setChat(true)} className="fixed right-4 bottom-24 z-30 flex size-14 cursor-pointer items-center justify-center rounded-full bg-brand-700 text-white shadow-float transition hover:-translate-y-0.5 hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 lg:bottom-6">
