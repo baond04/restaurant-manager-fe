@@ -9,7 +9,7 @@ import { useStaff } from '@/stores/authStore'
 import TablePicker, { TimeSelect } from '@/components/common/TablePicker'
 import { LoadMore, PageHeader, RowActions, StatusTag, Toolbar } from '@/components/common/ui'
 import { RES_STATUS, toOptions } from '@/constants'
-import { atSlot, tableConflict } from '@/utils/booking'
+import { atSlot, busyWindow, tableConflict } from '@/utils/booking'
 import { dayjs, fmtDateTime } from '@/utils/format'
 import * as R from '@/utils/rules'
 
@@ -120,12 +120,12 @@ function ReservationForm({ value, onClose }) {
           <Form.Item name="slot" label="Giờ đến" rules={[{ required: true, message: 'Chọn giờ' }]}>
             <TimeSelect isPast={(s) => !!date && atSlot(date, s).isBefore(dayjs().subtract(15, 'minute'))} onChange={() => form.setFieldsValue({ tableIds: [] })} />
           </Form.Item>
-          <Form.Item name="guestCount" label="Số khách" rules={R.num('Số khách', 1, 60)}><InputNumber min={1} max={60} style={{ width: '100%' }} /></Form.Item>
+          <Form.Item name="guestCount" label="Số khách" rules={R.num('Số khách', 2, 12)}><InputNumber min={2} max={12} precision={0} style={{ width: '100%' }} /></Form.Item>
         </div>
         <Form.Item name="tableIds" label={`Bàn (đã chọn ${seats}/${guests} chỗ)`} rules={[{ required: true, type: 'array', min: 1, message: 'Chọn ít nhất một bàn' }, { validator: () => (seats >= guests ? Promise.resolve() : Promise.reject(new Error('Chưa đủ chỗ cho số khách'))) }]}>
           {slot ? (
             <TablePicker multiple needSeats={guests} floors={floors} areas={areas} tables={tables}
-              disabledReason={(t) => (tableConflict(reservations, t.id, atSlot(date, slot), value.id) ? 'Đã đặt' : null)} />
+              disabledReason={(t) => { const c = tableConflict(reservations, t.id, atSlot(date, slot), value.id); return c ? `Bận ${busyWindow(c.time)}` : null }} />
           ) : <span className="muted">Chọn giờ đến để xem bàn còn trống</span>}
         </Form.Item>
         <Form.Item name="note" label="Ghi chú"><Input.TextArea rows={2} maxLength={255} showCount /></Form.Item>

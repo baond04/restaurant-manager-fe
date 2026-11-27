@@ -60,7 +60,7 @@ function JoinForm({ lines, submitLabel }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Field label="Bàn bạn đang ngồi" hint="Tên bàn in trên bàn, ví dụ A03. Gõ để tìm nhanh." error={error}>
+      <Field label="Bàn bạn đang ngồi" hint="Tên bàn in trên bàn, ví dụ A3. Gõ để tìm nhanh." error={error}>
         {() => <Combobox value={tableCode} onChange={(v) => { setTableCode(v); setError('') }} options={options} placeholder={options.length ? 'Chọn bàn' : 'Hiện không còn bàn trống, vui lòng báo nhân viên'} aria-label="Bàn bạn đang ngồi" className="h-12 text-s2 font-semibold" />}
       </Field>
       {!me && (

@@ -47,10 +47,10 @@ export default function TablePanel({ table: t, onClose }) {
           <StatusPill map={TABLE_STATUS} value={t.status} tone={PILL[t.status]} />
           {onClose && <Button variant="ghost" size="icon-sm" aria-label="Bỏ chọn bàn" className="ml-auto" onClick={onClose}><X size={18} aria-hidden="true" /></Button>}
         </div>
-        <dl className="mt-3 grid grid-cols-3 gap-3">
+        <dl className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.4fr)] gap-3">
           <Stat k="Tầng" v={floor?.name} />
           <Stat k="Số chỗ" v={t.seats} />
-          {o ? <Stat k="Đã ngồi" v={since(o.openedAt)} /> : <Stat k="Trạng thái" v="Chưa mở" />}
+          {o ? <Stat k="Ngồi từ" v={fmtDateTime(o.openedAt)} /> : <Stat k="Trạng thái" v="Chưa mở" />}
         </dl>
       </div>
 
@@ -138,7 +138,7 @@ function WhoSits({ o, who }) {
       : who?.webGuestName
         ? <>{who.webGuestName}<span className="block text-s6 font-normal text-ink-soft">Vào bàn trên web</span></>
         : <span className="font-normal text-ink-soft">Khách vãng lai</span>
-  const rows = [['Ngồi từ', <>{fmtTime(o.openedAt)}<span className="ml-1 font-normal text-ink-soft">({since(o.openedAt)})</span></>], ['Khách', guest], ['Số khách', o.guestCount], ['Mở bàn', who?.openedBy ?? '…']]
+  const rows = [['Ngồi từ', <>{fmtDateTime(o.openedAt)}<span className="ml-1 font-normal text-ink-soft">({since(o.openedAt)})</span></>], ['Khách', guest], ['Số khách', o.guestCount], ['Mở bàn', who?.openedBy ?? '…']]
   return (
     <section className="rounded-panel bg-brand-50 p-4">
       <h3 className="mb-2 text-s3 font-bold text-ink">Thông tin bàn</h3>
