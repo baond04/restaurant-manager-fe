@@ -1,9 +1,9 @@
-import { Alert, Button, DatePicker, Descriptions, Drawer, Input, InputNumber, Modal, Radio, Select, Table, Tabs } from 'antd'
+import { Alert, Badge, Button, DatePicker, Descriptions, Drawer, Input, InputNumber, Modal, Radio, Select, Space, Table, Tabs, Tag } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { toast } from 'sonner'
 import { Calculator, Search } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Invoice } from '@/pages/InvoicePage'
 import { useSearchParams } from 'react-router'
 import { api } from '@/services/api'
@@ -14,7 +14,9 @@ import { useStaff } from '@/stores/authStore'
 import { LoadMore, PageHeader, Stat, StatusTag, Toolbar } from '@/components/common/ui'
 import { BILL_STATUS, PAY_METHOD, toOptions } from '@/constants'
 import { calcBill, voucherDiscount } from '@/utils/billing'
-import { dayjs, fmtDateTime, matches, money, since } from '@/utils/format'
+import { dayjs, fmtDateTime, fmtTime, matches, money, since } from '@/utils/format'
+
+const LIVE = { refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true }
 
 export default function BillsPage() {
   const [params, setParams] = useSearchParams()
@@ -23,11 +25,39 @@ export default function BillsPage() {
   const [printBill, setPrintBill] = useState(null)
   const [closing, setClosing] = useState(false)
   const { can } = useStaff()
+  const { data: orders } = useCol('activeOrders', LIVE)
+  const { data: reqs } = useCol('serviceRequests', LIVE)
+  const tables = byId(useCol('tables').data)
+  const openOrderIds = new Set(orders.filter((o) => o.status === 'OPEN').map((o) => o.id))
+  const payNotices = reqs.filter((r) => ['TRANSFERRED', 'REQUEST_BILL'].includes(r.type) && r.status !== 'DONE' && openOrderIds.has(r.orderId))
+    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+
+  // Hiện toast tức thời khi có khách vừa bấm "Tôi đã chuyển khoản" hoặc "Gọi thu ngân" trong lúc mở trang Hóa đơn
+  const seenRef = useRef(null)
+  useEffect(() => {
+    const ids = new Set(payNotices.map((r) => r.id))
+    if (seenRef.current === null) {
+      if (reqs.length || orders.length) seenRef.current = ids
+      return
+    }
+    payNotices.forEach((r) => {
+      if (!seenRef.current.has(r.id)) {
+        const code = tables[r.tableId]?.code ?? `#${r.tableId}`
+        toast.info(r.type === 'TRANSFERRED' ? `Bàn ${code} vừa báo đã chuyển khoản` : `Bàn ${code} đang gọi thu ngân thanh toán`)
+      }
+    })
+    seenRef.current = ids
+  }, [payNotices, reqs.length, orders.length, tables])
+
+  const openTabLabel = payNotices.length > 0
+    ? <Space size={6}><span>Chưa thanh toán</span><Badge count={payNotices.length} size="small" /></Space>
+    : 'Chưa thanh toán'
+
   return (
     <>
       <PageHeader title="Hóa đơn" extra={can('bill:pay') && <Button icon={<Calculator size={16} />} onClick={() => setClosing(true)}>Chốt ca</Button>} />
       <Tabs activeKey={tab} onChange={setTab} items={[
-        { key: 'open', label: 'Chưa thanh toán', children: <OpenOrders onPay={(id) => setParams({ pay: id })} /> },
+        { key: 'open', label: openTabLabel, children: <OpenOrders payNotices={payNotices} onPay={(id, method) => setParams(method ? { pay: id, method } : { pay: id })} /> },
         { key: 'paid', label: 'Lịch sử hóa đơn', children: <BillHistory /> },
       ]} />
       {payId && <PayModal orderId={payId} initialMethod={params.get('method') ?? 'CASH'} onClose={() => setParams({})} onPaid={(b) => { setParams({}); setPrintBill(b) }} />}
@@ -72,22 +102,45 @@ function ShiftClose({ onClose }) {
   )
 }
 
-function OpenOrders({ onPay }) {
+function OpenOrders({ payNotices, onPay }) {
   const { can } = useStaff()
-  const { data: orders } = useCol('activeOrders')
-  const { data: lines } = useCol('activeLines')
+  const { data: orders } = useCol('activeOrders', LIVE)
+  const { data: lines } = useCol('activeLines', LIVE)
   const tables = byId(useCol('tables').data)
   const [q, setQ] = useState('')
   const [sort, setSort] = useState()
+  const noticeOf = (orderId) => payNotices.find((r) => r.orderId === orderId && r.type === 'TRANSFERRED') ?? payNotices.find((r) => r.orderId === orderId)
   const filtered = orders.filter((o) => o.status === 'OPEN' && matches(q, tables[o.tableId]?.code ?? 'mang đi')).map((o) => {
     const ol = lines.filter((l) => l.orderId === o.id && l.status !== 'CANCELLED')
-    return { ...o, count: ol.reduce((s, l) => s + l.qty, 0), subtotal: ol.reduce((s, l) => s + l.qty * l.unitPrice, 0), waiting: ol.some((l) => ['PENDING', 'COOKING'].includes(l.status)) }
+    return { ...o, notice: noticeOf(o.id), count: ol.reduce((s, l) => s + l.qty, 0), subtotal: ol.reduce((s, l) => s + l.qty * l.unitPrice, 0), waiting: ol.some((l) => ['PENDING', 'COOKING'].includes(l.status)) }
   })
   const data = sort
     ? [...filtered].sort((a, b) => (sort === 'sub-asc' ? a.subtotal - b.subtotal : sort === 'sub-desc' ? b.subtotal - a.subtotal : sort === 'time-asc' ? (a.openedAt ?? '').localeCompare(b.openedAt ?? '') : (b.openedAt ?? '').localeCompare(a.openedAt ?? '')))
     : filtered
   return (
     <>
+      {payNotices.length > 0 && (
+        <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+          message={`Có ${payNotices.length} yêu cầu thanh toán từ khách hàng`}
+          description={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+              {payNotices.map((r) => {
+                const code = tables[r.tableId]?.code ?? `#${r.tableId}`
+                const isTransfer = r.type === 'TRANSFERRED'
+                return (
+                  <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                    <span><b>Bàn {code}</b> · {isTransfer ? 'Khách báo đã chuyển khoản' : 'Khách gọi thu ngân tính tiền'} ({fmtTime(r.createdAt)})</span>
+                    {can('bill:pay') && (
+                      <Button size="small" type="primary" onClick={() => onPay(r.orderId, isTransfer ? 'BANK_TRANSFER' : 'CASH')}>
+                        {isTransfer ? 'Kiểm tra, thu tiền' : 'Thanh toán'}
+                      </Button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          } />
+      )}
       <Toolbar onReset={() => { setQ(''); setSort() }}>
         <Input allowClear prefix={<Search size={16} />} placeholder="Tìm bàn" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select allowClear placeholder="Sắp xếp" value={sort} onChange={setSort} options={[
@@ -97,12 +150,13 @@ function OpenOrders({ onPay }) {
           { value: 'time-desc', label: 'Vào muộn nhất' },
         ]} />
       </Toolbar>
-      <Table rowKey="id" dataSource={data} pagination={false} scroll={{ x: 640 }} columns={[
+      <Table rowKey="id" dataSource={data} pagination={false} scroll={{ x: 680 }} columns={[
         { title: 'Bàn', render: (_, o) => <b>{tables[o.tableId]?.code ?? 'Mang đi'}</b> },
+        { title: 'Thông báo', render: (_, o) => o.notice ? <Tag color={o.notice.type === 'TRANSFERRED' ? 'orange' : 'blue'}>{o.notice.type === 'TRANSFERRED' ? 'Khách báo đã chuyển khoản' : 'Gọi thu ngân'} · {fmtTime(o.notice.createdAt)}</Tag> : null },
         { title: 'Vào lúc', dataIndex: 'openedAt', render: (v) => `${fmtDateTime(v)} (${since(v)})` },
         { title: 'Số món', dataIndex: 'count', className: 'num' },
         { title: 'Tạm tính', dataIndex: 'subtotal', className: 'num', render: money },
-        { title: '', render: (_, o) => can('bill:pay') && <Button type="primary" disabled={o.waiting || !o.count} title={o.waiting ? 'Còn món chưa nấu xong' : !o.count ? 'Chưa có món' : undefined} onClick={() => onPay(o.id)}>Thanh toán</Button> },
+        { title: '', render: (_, o) => can('bill:pay') && <Button type="primary" disabled={o.waiting || !o.count} title={o.waiting ? 'Còn món chưa nấu xong' : !o.count ? 'Chưa có món' : undefined} onClick={() => onPay(o.id, o.notice?.type === 'TRANSFERRED' ? 'BANK_TRANSFER' : undefined)}>Thanh toán</Button> },
       ]} />
     </>
   )
