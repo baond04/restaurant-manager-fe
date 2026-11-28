@@ -27,7 +27,7 @@ const FULL_BLEED = new Set(['tables']) // trang tự quản lý lề và vùng c
 /** Số đếm trên menu, máy chủ đếm bằng SQL (không tải danh sách); mục vai trò không được xem trả null. */
 function useNavCounts() {
   const q = useApiQuery({ queryKey: ['db', 'navCounts'], queryFn: api.navCounts, refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true, retry: false })
-  return { service: q.data?.service ?? 0, kitchen: q.data?.kitchen ?? 0, reservations: q.data?.reservations ?? 0 }
+  return { service: q.data?.service ?? 0, kitchen: q.data?.kitchen ?? 0, reservations: q.data?.reservations ?? 0, bills: q.data?.bills ?? 0 }
 }
 
 function Sidebar({ visible, counts, user, onNavigate }) {
@@ -73,7 +73,7 @@ function Sidebar({ visible, counts, user, onNavigate }) {
   )
 }
 
-function Bell_({ canHandle }) {
+function Bell_({ canHandle, canBills, tables }) {
   const joins = useApiQuery({
     queryKey: ['db', 'joinRequests'],
     queryFn: api.joinRequests,
@@ -82,25 +82,53 @@ function Bell_({ canHandle }) {
     refetchOnWindowFocus: true,
     refetchIntervalInBackground: true,
   }).data ?? []
-  const open = [...joins].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  if (!canHandle) return null
+  const reqs = useCol('serviceRequests', { enabled: canBills, refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true }).data
+  const orders = useCol('activeOrders', { enabled: canBills, refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true }).data
+  const openOrderIds = new Set(orders.filter((o) => o.status === 'OPEN').map((o) => o.id))
+  const payReqs = canBills
+    ? reqs.filter((r) => ['TRANSFERRED', 'REQUEST_BILL'].includes(r.type) && r.status !== 'DONE' && openOrderIds.has(r.orderId))
+      .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+    : []
+  const open = canHandle ? [...joins].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : []
+  const total = open.length + payReqs.length
+  const tableCode = (id) => tables.find((t) => t.id === id)?.code ?? `#${id}`
+  if (!canHandle && !canBills) return null
   return (
     <Popover>
-      <PopoverTrigger aria-label={`Thông báo, ${open.length} yêu cầu mới`} className="relative flex size-10 cursor-pointer items-center justify-center rounded-full text-brand-800 transition hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-700">
+      <PopoverTrigger aria-label={`Thông báo, ${total} yêu cầu mới`} className="relative flex size-10 cursor-pointer items-center justify-center rounded-full text-brand-800 transition hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-700">
         <Bell size={19} aria-hidden="true" />
-        {open.length > 0 && <span className="absolute top-1 right-1 flex size-4.5 items-center justify-center rounded-full bg-brand-700 text-[10px] font-bold text-white tabular-nums">{open.length}</span>}
+        {total > 0 && <span className="absolute top-1 right-1 flex size-4.5 items-center justify-center rounded-full bg-brand-700 text-[10px] font-bold text-white tabular-nums">{total}</span>}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
-        <p className="border-b border-brand-100 px-4 py-3 text-s4 font-bold text-ink">Khách chờ vào bàn</p>
-        {open.length === 0 && <p className="px-4 py-6 text-center text-s4 text-ink-soft">Không có yêu cầu</p>}
-        <div className="max-h-72 overflow-y-auto">
-          {open.map((r) => (
-            <Link key={r.id} to="/staff/service" className="flex items-center justify-between gap-3 px-4 py-2.5 text-s4 no-underline transition hover:bg-brand-50">
-              <span className="text-ink"><b className="font-semibold">Bàn {r.tableCode}</b> · {r.customerName ?? r.guestName ?? 'Khách lẻ'}</span>
-              <span className="text-s5 text-ink-soft tabular-nums">{fmtTime(r.createdAt)}</span>
-            </Link>
-          ))}
-        </div>
+        {total === 0 && <p className="px-4 py-6 text-center text-s4 text-ink-soft">Không có thông báo mới</p>}
+        {payReqs.length > 0 && (
+          <>
+            <p className="border-b border-brand-100 px-4 py-3 text-s4 font-bold text-ink">Khách báo thanh toán</p>
+            <div className="max-h-56 overflow-y-auto">
+              {payReqs.map((r) => (
+                <Link key={`pay-${r.id}`} to={`/staff/bills?pay=${r.orderId}${r.type === 'TRANSFERRED' ? '&method=BANK_TRANSFER' : ''}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-s4 no-underline transition hover:bg-brand-50">
+                  <span className="text-ink"><b className="font-semibold">Bàn {tableCode(r.tableId)}</b> · {r.type === 'TRANSFERRED' ? 'Đã chuyển khoản' : 'Gọi thu ngân'}</span>
+                  <span className="text-s5 text-ink-soft tabular-nums">{fmtTime(r.createdAt)}</span>
+                </Link>
+              ))}
+            </div>
+          </>
+        )}
+        {canHandle && (open.length > 0 || payReqs.length === 0) && (
+          <>
+            <p className="border-y border-brand-100 px-4 py-3 text-s4 font-bold text-ink first:border-t-0">Khách chờ vào bàn</p>
+            {open.length === 0 ? <p className="px-4 py-4 text-center text-s4 text-ink-soft">Không có khách chờ</p> : (
+              <div className="max-h-56 overflow-y-auto">
+                {open.map((r) => (
+                  <Link key={`join-${r.id}`} to="/staff/service" className="flex items-center justify-between gap-3 px-4 py-2.5 text-s4 no-underline transition hover:bg-brand-50">
+                    <span className="text-ink"><b className="font-semibold">Bàn {r.tableCode}</b> · {r.customerName ?? r.guestName ?? 'Khách lẻ'}</span>
+                    <span className="text-s5 text-ink-soft tabular-nums">{fmtTime(r.createdAt)}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </PopoverContent>
     </Popover>
   )
@@ -159,7 +187,9 @@ export default function StaffLayout() {
             <button type="button" onClick={() => setSearch(true)} className="flex h-9 cursor-pointer items-center gap-2 rounded-control border border-brand-200 px-3 text-s5 text-ink-soft transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-700">
               <Search size={15} className="text-brand-700" aria-hidden="true" /><span className="hidden sm:inline">Tìm nhanh</span><kbd className="hidden rounded bg-brand-100 px-1.5 text-s6 font-semibold text-brand-800 sm:inline">Ctrl K</kbd>
             </button>
-            {(can('request:handle') || can('table:operate')) && <Bell_ canHandle />}
+            {(can('request:handle') || can('table:operate') || can('bill:pay') || can('bill:view')) && (
+              <Bell_ canHandle={can('request:handle') || can('table:operate')} canBills={can('bill:pay') || can('bill:view')} tables={tables} />
+            )}
           </div>
         </header>
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
