@@ -62,6 +62,40 @@ export function useTodayReservations({ enabled = true } = {}) {
   return q.data?.items ?? []
 }
 
+/**
+ * Lượt đặt đang hiệu lực theo ngày `date`.
+ * - Có quyền `reservation:view`: lấy đầy đủ thông tin khách từ `/reservations`.
+ * - Không có quyền (vd: Phục vụ): chỉ lấy khung giờ bận theo bàn từ `/reservations/availability` (không kèm thông tin khách).
+ */
+export function useDayReservations(date, { canViewReservations = false, enabled = true } = {}) {
+  const d = dayjs(date)
+  const dayKey = d.format('YYYY-MM-DD')
+  const from = d.startOf('day').subtract(3, 'hour')
+  const to = d.endOf('day').add(3, 'hour')
+  const staffQuery = useApiQuery({
+    queryKey: ['db', 'reservations', 'day', dayKey],
+    enabled: enabled && canViewReservations,
+    refetchInterval: 10_000,
+    retry: false,
+    queryFn: () => api.page('reservations', { from, to, sort: 'asc', limit: 100 }),
+  })
+  const availQuery = useApiQuery({
+    queryKey: ['db', 'reservations', 'availability', dayKey],
+    enabled: enabled && !canViewReservations,
+    refetchInterval: 10_000,
+    retry: false,
+    queryFn: () => api.availability(from.toISOString(), to.toISOString()),
+  })
+  if (canViewReservations) return staffQuery.data?.items ?? []
+  return (availQuery.data ?? []).map((b) => ({
+    id: `avail-${b.tableId}-${b.time}`,
+    status: 'CONFIRMED',
+    tableIds: [b.tableId],
+    time: b.time,
+    anonymous: true,
+  }))
+}
+
 /** Lịch ca trong khoảng ngày [from, to] (dayjs); máy chủ chỉ trả lịch của mình nếu chỉ có quyền xem lịch riêng. */
 export function useSchedules(from, to, { enabled = true } = {}) {
   const f = from.format('YYYY-MM-DD'), t = to.format('YYYY-MM-DD')

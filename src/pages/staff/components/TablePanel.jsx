@@ -1,4 +1,4 @@
-import { BellRing, X } from 'lucide-react'
+import { BellRing, CalendarPlus, Check, Pencil, X } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ItemProgress, Money, QtyStepper, StatusPill } from '@/components/brand'
@@ -7,15 +7,30 @@ import { Input } from '@/components/ui/input'
 import { api } from '@/services/api'
 import { byId, useApiQuery, useCol, useCustomerRow, useRun } from '@/hooks/useApi'
 import { useStaff } from '@/stores/authStore'
-import { REQUEST_TYPE, TABLE_STATUS } from '@/constants'
-import { fmtDateTime, fmtTime, since } from '@/utils/format'
+import { REQUEST_TYPE, RES_STATUS, TABLE_STATUS } from '@/constants'
+import { atSlot, busyWindow, tableConflict } from '@/utils/booking'
+import { cn } from '@/utils/cn'
+import { dayjs, fmtDateTime, fmtTime, since } from '@/utils/format'
 import MoveTableDialog from '@/pages/staff/components/MoveTableDialog'
 
 const PILL = { AVAILABLE: 'outline', RESERVED: 'soft', OCCUPIED: 'solid', CLEANING: 'soft', DISABLED: 'mute' }
+const RES_TONE = { PENDING: 'soft', CONFIRMED: 'outline', SEATED: 'solid', COMPLETED: 'mute', CANCELLED: 'mute', NO_SHOW: 'mute' }
 const Stat = ({ k, v }) => <div><dt className="text-s6 text-ink-soft">{k}</dt><dd className="text-s3 font-semibold text-ink tabular-nums">{v}</dd></div>
 
-/** Chi tiết một bàn: thông tin, yêu cầu, món đã gọi và thao tác. */
-export default function TablePanel({ table: t, onClose }) {
+/** Chi tiết một bàn: thông tin, yêu cầu, lịch đặt trong ngày, món đã gọi và thao tác. */
+export default function TablePanel({
+  table: t,
+  onClose,
+  date,
+  slot,
+  isLive = true,
+  dayReservations = [],
+  canViewRes = false,
+  canManageRes = false,
+  onReturnLive,
+  onBookTable,
+  onEditReservation,
+}) {
   const { user, can } = useStaff()
   const run = useRun()
   const nav = useNavigate()
@@ -30,14 +45,21 @@ export default function TablePanel({ table: t, onClose }) {
   const [phone, setPhone] = useState('')
   const [moving, setMoving] = useState(false)
 
+  const viewDate = date ? dayjs(date) : dayjs()
+  const isToday = viewDate.isSame(dayjs(), 'day')
   const floor = floors.find((f) => f.id === areas.find((a) => a.id === t.areaId)?.floorId)
-  const o = orders.find((x) => x.tableId === t.id && x.status === 'OPEN')
+  const o = isToday ? orders.find((x) => x.tableId === t.id && x.status === 'OPEN') : null
   const who = useApiQuery({ queryKey: ['db', 'orderInfo', o?.id], queryFn: () => api.orderInfo(o.id), enabled: !!o }).data
   const ol = o ? lines.filter((l) => l.orderId === o.id) : []
   const customer = useCustomerRow(o?.customerId).data
   const live = ol.filter((l) => l.status !== 'CANCELLED')
   const total = live.reduce((s, l) => s + l.qty * l.unitPrice, 0)
-  const tReqs = reqs.filter((r) => r.tableId === t.id && r.status !== 'DONE')
+  const tReqs = isToday ? reqs.filter((r) => r.tableId === t.id && r.status !== 'DONE') : []
+
+  const slotAt = slot ? atSlot(viewDate, slot) : null
+  const slotConflict = slotAt ? tableConflict(dayReservations, t.id, slotAt) : null
+  const slotPast = slotAt ? slotAt.isBefore(dayjs().subtract(15, 'minute')) : false
+  const canBookNow = canManageRes && !slotConflict && !slotPast
 
   return (
     <div className="flex h-full flex-col bg-white font-sans">
@@ -50,12 +72,18 @@ export default function TablePanel({ table: t, onClose }) {
         <dl className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.4fr)] gap-3">
           <Stat k="Tầng" v={floor?.name} />
           <Stat k="Số chỗ" v={t.seats} />
-          {o ? <Stat k="Ngồi từ" v={fmtDateTime(o.openedAt)} /> : <Stat k="Trạng thái" v="Chưa mở" />}
+          {o ? <Stat k="Ngồi từ" v={fmtDateTime(o.openedAt)} /> : <Stat k="Trạng thái" v={TABLE_STATUS[t.status]?.[0] ?? 'Chưa mở'} />}
         </dl>
+        {!isLive && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-control border border-brand-200 bg-white px-3 py-1.5 text-s6 text-brand-900">
+            <span>Đang xem lịch <b>{viewDate.format('DD/MM/YYYY')}{slot ? ` · ${slot}` : ''}</b></span>
+            {onReturnLive && <button type="button" onClick={onReturnLive} className="cursor-pointer font-semibold text-brand-700 underline hover:text-brand-900">Về hiện tại</button>}
+          </div>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
-        {tReqs.map((r) => (
+        {isLive && tReqs.map((r) => (
           <div key={r.id} className="flex items-center gap-3 rounded-panel bg-brand-700 p-3 text-white">
             <BellRing size={18} aria-hidden="true" />
             <span className="flex-1 text-s4 font-semibold">{REQUEST_TYPE[r.type]}<span className="ml-2 font-normal tabular-nums">{fmtTime(r.createdAt)}</span></span>
@@ -63,6 +91,64 @@ export default function TablePanel({ table: t, onClose }) {
             {can('request:handle') && <Button variant="inverse" size="sm" onClick={() => run(() => (r.status === 'OPEN' ? api.ackRequest(r.id, user.id) : api.doneRequest(r.id, user.id)), r.status === 'OPEN' ? 'Đã nhận' : 'Đã xong')}>{r.status === 'OPEN' ? 'Nhận' : 'Xong'}</Button>}
           </div>
         ))}
+
+        {/* Lịch đặt của bàn trong ngày đang xem (Phục vụ chỉ thấy khung giờ bận, Quản lý/Quản trị thấy đầy đủ + thao tác xếp bàn) */}
+        <section>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-s3 font-bold text-ink">
+              Lịch đặt {isToday ? 'hôm nay' : viewDate.format('DD/MM')}
+              <span className="ml-1.5 text-s5 font-medium text-ink-soft tabular-nums">{dayReservations.length}</span>
+            </h3>
+            {canManageRes && onBookTable && (
+              <Button size="sm" variant="outline" onClick={() => onBookTable({ date: viewDate, slot: !slotPast ? slot : undefined, tableIds: [t.id] })}>
+                <CalendarPlus size={14} aria-hidden="true" />Đặt bàn
+              </Button>
+            )}
+          </div>
+          {!dayReservations.length ? (
+            <p className="rounded-panel bg-brand-50 p-3.5 text-center text-s5 text-ink-soft">Chưa có lượt đặt trong ngày</p>
+          ) : (
+            <ul className="list-none space-y-2 p-0">
+              {dayReservations.map((r) => {
+                const matchSlot = slotConflict?.id === r.id
+                return (
+                  <li key={r.id} className={cn('rounded-panel border p-3 text-s5', matchSlot ? 'border-brand-700 bg-brand-100/60' : 'border-brand-100 bg-brand-50/70')}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-brand-900 tabular-nums">{busyWindow(r.time)}</span>
+                      {canViewRes && !r.anonymous ? <StatusPill map={RES_STATUS} value={r.status} tone={RES_TONE[r.status]} /> : <span className="text-s6 font-medium text-brand-800">Đã đặt</span>}
+                    </div>
+                    {canViewRes && !r.anonymous ? (
+                      <>
+                        <p className="mt-1 font-semibold text-ink">{r.guestName} · {r.guestCount} khách</p>
+                        {r.guestPhone && <p className="text-s6 text-ink-soft tabular-nums">{r.guestPhone}</p>}
+                        {r.note && <p className="mt-1 text-s6 text-ink-soft">{r.note}</p>}
+                        {canManageRes && ['PENDING', 'CONFIRMED'].includes(r.status) && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {r.status === 'CONFIRMED' && (
+                              <Button size="sm" onClick={() => run(() => api.setReservationStatus(r.id, 'SEATED'), 'Đã nhận bàn')}>
+                                <Check size={13} aria-hidden="true" />Nhận bàn
+                              </Button>
+                            )}
+                            {onEditReservation && (
+                              <Button size="sm" variant="outline" onClick={() => onEditReservation(r)}>
+                                <Pencil size={13} aria-hidden="true" />Sửa
+                              </Button>
+                            )}
+                            <Button size="sm" variant="ghost" className="text-danger" onClick={() => run(() => api.setReservationStatus(r.id, 'CANCELLED'), 'Đã hủy lượt đặt')}>
+                              Hủy
+                            </Button>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <p className="mt-1 text-s6 text-ink-soft">Bàn đã được khách giữ trong khung giờ này</p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
 
         {o && <WhoSits o={o} who={who} />}
 
@@ -85,7 +171,7 @@ export default function TablePanel({ table: t, onClose }) {
           </section>
         )}
 
-        {o && (
+        {isLive && o && (
           <section className="rounded-panel bg-brand-50 p-4">
             {o.customerId
               ? <p className="text-s4 text-ink">Khách: <b>{customer?.fullName ?? `#${o.customerId}`}</b> · lưu lịch sử ăn</p>
@@ -98,7 +184,7 @@ export default function TablePanel({ table: t, onClose }) {
           </section>
         )}
 
-        {t.status === 'AVAILABLE' && can('table:operate') && (
+        {isLive && t.status === 'AVAILABLE' && can('table:operate') && (
           <section className="space-y-3 rounded-panel bg-brand-50 p-4">
             <div className="flex items-center justify-between"><span className="text-s3 font-bold text-ink">Số khách</span><QtyStepper value={guests} min={1} onChange={(g) => setGuests(Math.min(g, t.seats + 4))} label="khách" /></div>
             <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="SĐT khách có tài khoản (không bắt buộc)" inputMode="tel" aria-label="Số điện thoại khách" className="h-9 bg-white" />
@@ -107,20 +193,31 @@ export default function TablePanel({ table: t, onClose }) {
       </div>
 
       <div className="shrink-0 space-y-2 border-t border-brand-100 p-4">
-        {o && <div className="flex items-baseline justify-between pb-1"><span className="text-s4 text-ink-soft">Tạm tính</span><Money value={total} className="text-s1 font-extrabold text-brand-800" /></div>}
-        {t.status === 'AVAILABLE' && can('table:operate') && <Button size="lg" className="w-full" loading={run.pending} disabled={!!phone.trim() && !/^0\d{9}$/.test(phone.trim())} onClick={() => run(() => api.openTable(t.id, { guestCount: guests, customerPhone: phone.trim() }), `Đã mở bàn ${t.code}`).then(() => setPhone(''), () => {})}>Mở bàn</Button>}
-        {o && (
-          <div className="grid grid-cols-2 gap-2">
-            {can('order:create') && <Button size="lg" onClick={() => nav(`/staff/pos?table=${t.id}`)}>Gọi thêm</Button>}
-            {can('bill:pay') && <Button size="lg" variant="secondary" onClick={() => nav(`/staff/bills?pay=${o.id}`)}>Thanh toán</Button>}
+        {isLive ? (
+          <>
+            {o && <div className="flex items-baseline justify-between pb-1"><span className="text-s4 text-ink-soft">Tạm tính</span><Money value={total} className="text-s1 font-extrabold text-brand-800" /></div>}
+            {t.status === 'AVAILABLE' && can('table:operate') && <Button size="lg" className="w-full" loading={run.pending} disabled={!!phone.trim() && !/^0\d{9}$/.test(phone.trim())} onClick={() => run(() => api.openTable(t.id, { guestCount: guests, customerPhone: phone.trim() }), `Đã mở bàn ${t.code}`).then(() => setPhone(''), () => {})}>Mở bàn</Button>}
+            {o && (
+              <div className="grid grid-cols-2 gap-2">
+                {can('order:create') && <Button size="lg" onClick={() => nav(`/staff/pos?table=${t.id}`)}>Gọi thêm</Button>}
+                {can('bill:pay') && <Button size="lg" variant="secondary" onClick={() => nav(`/staff/bills?pay=${o.id}`)}>Thanh toán</Button>}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 [&>*]:flex-1">
+              {o && can('table:operate') && <Button variant="outline" onClick={() => setMoving(true)}>Chuyển bàn</Button>}
+              {o && can('table:operate') && ol.every((l) => l.status === 'CANCELLED') && <Button variant="outline" className="text-danger" onClick={() => run(() => api.cancelOrder(o.id), `Đã hủy mở bàn ${t.code}`)}>Hủy mở bàn</Button>}
+              {t.status === 'OCCUPIED' && !o && can('table:operate') && <Button size="lg" onClick={() => run(() => api.setTableStatus(t.id, 'CLEANING'), `Bàn ${t.code} chuyển sang đang dọn`)}>Khách đã về (đã thanh toán)</Button>}
+              {['CLEANING', 'RESERVED'].includes(t.status) && can('table:operate') && <Button size="lg" onClick={() => run(() => api.setTableStatus(t.id, 'AVAILABLE'), `Bàn ${t.code} đã trống`)}>{t.status === 'CLEANING' ? 'Dọn xong' : 'Bỏ giữ bàn'}</Button>}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap gap-2 [&>*]:flex-1">
+            {canBookNow && slot && onBookTable && (
+              <Button size="lg" onClick={() => onBookTable({ date: viewDate, slot, tableIds: [t.id] })}>Xếp bàn lúc {slot}</Button>
+            )}
+            {onReturnLive && <Button size="lg" variant="outline" onClick={onReturnLive}>Về trạng thái hiện tại</Button>}
           </div>
         )}
-        <div className="flex flex-wrap gap-2 [&>*]:flex-1">
-          {o && can('table:operate') && <Button variant="outline" onClick={() => setMoving(true)}>Chuyển bàn</Button>}
-          {o && can('table:operate') && ol.every((l) => l.status === 'CANCELLED') && <Button variant="outline" className="text-danger" onClick={() => run(() => api.cancelOrder(o.id), `Đã hủy mở bàn ${t.code}`)}>Hủy mở bàn</Button>}
-          {t.status === 'OCCUPIED' && !o && can('table:operate') && <Button size="lg" onClick={() => run(() => api.setTableStatus(t.id, 'CLEANING'), `Bàn ${t.code} chuyển sang đang dọn`)}>Khách đã về (đã thanh toán)</Button>}
-          {['CLEANING', 'RESERVED'].includes(t.status) && can('table:operate') && <Button size="lg" onClick={() => run(() => api.setTableStatus(t.id, 'AVAILABLE'), `Bàn ${t.code} đã trống`)}>{t.status === 'CLEANING' ? 'Dọn xong' : 'Bỏ giữ bàn'}</Button>}
-        </div>
       </div>
 
       {moving && <MoveTableDialog open onOpenChange={setMoving} table={t} guestCount={o?.guestCount ?? 1} tables={tables} areas={areas} pending={run.pending} onMove={(to) => run(() => api.moveTable(o.id, to), 'Đã chuyển bàn').then(() => { setMoving(false); onClose?.() })} />}

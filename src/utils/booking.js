@@ -23,3 +23,33 @@ export const busyWindow = (time) => `${dayjs(time).format('HH:mm')}–${dayjs(ti
 
 /** Ghép ngày (dayjs) với "HH:mm". */
 export const atSlot = (date, slot) => dayjs(date).hour(+slot.slice(0, 2)).minute(+slot.slice(3)).second(0).millisecond(0)
+
+/** Các lượt đặt đang hiệu lực của một bàn trong ngày `date`, sắp xếp theo giờ đến. */
+export function tableDayReservations(reservations, tableId, date) {
+  return reservations
+    .filter((r) => ACTIVE.includes(r.status) && r.tableIds.includes(tableId) && dayjs(r.time).isSame(date, 'day'))
+    .sort((a, b) => a.time.localeCompare(b.time))
+}
+
+/**
+ * Trạng thái và thông tin hiển thị của một bàn trên sơ đồ:
+ * - isLive = true: trạng thái thực tại thời điểm hiện tại, có nhắc lượt đặt sắp tới trong ngày hôm nay nếu bàn đang trống.
+ * - isLive = false: trạng thái dự kiến tại thời điểm `viewAt` (kiểm trùng ±75 phút với lịch đặt; giữ OCCUPIED nếu sát giờ hiện tại).
+ */
+export function effectiveTableState(table, { reservations = [], orders = [], viewAt, isLive = true, now = dayjs() } = {}) {
+  const o = orders.find((x) => x.tableId === table.id && x.status === 'OPEN')
+  if (isLive) {
+    const todayActive = reservations
+      .filter((r) => ACTIVE.includes(r.status) && r.tableIds.includes(table.id) && dayjs(r.time).isSame(now, 'day') && dayjs(r.time).isAfter(now.subtract(RESERVATION_MINUTES, 'minute')))
+      .sort((a, b) => a.time.localeCompare(b.time))
+    const current = table.status === 'RESERVED' ? todayActive[0] : null
+    const upcoming = table.status === 'AVAILABLE' ? todayActive[0] : null
+    return { status: table.status, order: o, conflict: current, upcoming }
+  }
+  const at = dayjs(viewAt)
+  const conflict = tableConflict(reservations, table.id, at)
+  const nearNow = Math.abs(at.diff(now, 'minute')) < RESERVATION_MINUTES
+  if (conflict) return { status: 'RESERVED', order: nearNow ? o : null, conflict, upcoming: null }
+  if (nearNow && table.status === 'OCCUPIED') return { status: 'OCCUPIED', order: o, conflict: null, upcoming: null }
+  return { status: 'AVAILABLE', order: null, conflict: null, upcoming: null }
+}

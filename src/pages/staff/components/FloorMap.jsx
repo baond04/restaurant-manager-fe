@@ -7,7 +7,7 @@ import { TABLE_STATUS } from '@/constants'
  */
 export default function FloorMap({ floorName, tables, selectedId, onSelect, info }) {
   const list = [...tables].sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }))
-  const free = list.filter((t) => t.status === 'AVAILABLE').length
+  const free = list.filter((t) => (info(t).status ?? t.status) === 'AVAILABLE').length
   return (
     <section aria-label={floorName} className="rounded-site border border-brand-200 bg-white p-5">
       <h2 className="mb-4 flex items-baseline gap-2 text-s3 font-bold text-ink">
@@ -18,7 +18,8 @@ export default function FloorMap({ floorName, tables, selectedId, onSelect, info
       <div className="flex flex-wrap items-center gap-5">
         {list.map((t) => {
           const x = info(t)
-          return <TableShape key={t.id} table={t} className="relative" selected={t.id === selectedId} dim={x.dim} alert={x.alert} line2={x.line2} onClick={() => onSelect(t.id)} label={`Bàn ${t.code}, ${t.seats} chỗ, ${TABLE_STATUS[t.status][0]}`} />
+          const effStatus = x.status ?? t.status
+          return <TableShape key={t.id} table={t} status={effStatus} className="relative" selected={t.id === selectedId} dim={x.dim} alert={x.alert} line2={x.line2} title={x.title} onClick={() => onSelect(t.id)} label={`Bàn ${t.code}, ${t.seats} chỗ, ${TABLE_STATUS[effStatus]?.[0] ?? ''}`} />
         })}
       </div>
     </section>

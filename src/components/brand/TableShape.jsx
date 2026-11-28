@@ -14,7 +14,7 @@ const TONES = {
 }
 
 /** Mặt bàn và ghế vẽ theo số chỗ. Bấm được; line2 là dòng phụ dưới mã bàn. */
-export function TableShape({ table, status = table.status, selected, dim, alert, line2, onClick, style, className, label }) {
+export function TableShape({ table, status = table.status, selected, dim, alert, line2, title, onClick, style, className, label }) {
   const uid = useId()
   const tone = TONES[status] ?? TONES.AVAILABLE
   const box = tableBox(table)
@@ -22,7 +22,7 @@ export function TableShape({ table, status = table.status, selected, dim, alert,
   const round = table.shape === 'ROUND'
   const top = tone.stripes ? `url(#${uid})` : tone.top
   return (
-    <button type="button" onClick={onClick} aria-label={label} aria-pressed={selected} style={{ width: w, height: h, ...style }}
+    <button type="button" onClick={onClick} title={title} aria-label={label} aria-pressed={selected} style={{ width: w, height: h, ...style }}
       className={cn('group absolute cursor-pointer rounded-2xl transition duration-150 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700', dim && 'opacity-25', selected && 'z-10', className)}>
       <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" className="absolute inset-0 block">
         <defs>
