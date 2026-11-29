@@ -1,23 +1,40 @@
-import { Button, DatePicker, Form, Input, Popconfirm, Select, Space, Table, Tabs, TimePicker } from 'antd'
-import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
+import { Badge, Button, DatePicker, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, TimePicker } from 'antd'
+import { Check, ChevronLeft, ChevronRight, ClipboardCheck, Copy, Download, Plus, Search, X } from 'lucide-react'
 import { useState } from 'react'
-import { byId, useCol, useSchedules } from '@/hooks/useApi'
+import { toast } from 'sonner'
+import { byId, useApiQuery, useCol, useRun, useSchedules } from '@/hooks/useApi'
+import { api } from '@/services/api'
 import { useStaff } from '@/stores/authStore'
 import FormModal, { useCrud } from '@/components/common/FormModal'
 import { PageHeader, RowActions, StatusTag, Toolbar } from '@/components/common/ui'
-import { SCHEDULE_STATUS, toOptions, WORK_STATUS } from '@/constants'
+import { SCHEDULE_REQ_STATUS, SCHEDULE_REQ_TYPE, SCHEDULE_STATUS, toOptions, WORK_STATUS } from '@/constants'
 import { dayjs, fmtDate, matches } from '@/utils/format'
 import StaffForm from '@/pages/staff/components/StaffForm'
 import * as R from '@/utils/rules'
 
+const fmtHours = (mins) => {
+  const h = Math.floor(mins / 60)
+  const m = mins % 60
+  return m ? `${h}g ${m}p` : `${h}g`
+}
+
 export default function StaffPage() {
   const { can } = useStaff()
+  const { data: reqs = [] } = useApiQuery({
+    queryKey: ['db', 'scheduleRequests', 'all'],
+    queryFn: () => api.scheduleRequests(),
+    refetchInterval: 10_000,
+  })
+  const pendingCount = reqs.filter((r) => r.status === 'PENDING').length
+
   return (
     <>
       <PageHeader title="Nhân viên và ca" />
       <Tabs destroyOnHidden items={[
         can('staff:view') && { key: 'emp', label: 'Nhân viên', children: <EmployeesTab /> },
         { key: 'week', label: 'Lịch ca', children: <ScheduleTab /> },
+        { key: 'requests', label: <Space size={6}><span>Yêu cầu ca</span>{pendingCount > 0 && <Badge count={pendingCount} size="small" />}</Space>, children: <ScheduleRequestsTab requests={reqs} /> },
+        { key: 'summary', label: 'Bảng công', children: <AttendanceSummaryTab /> },
         can('schedule:manage') && { key: 'shifts', label: 'Ca làm', children: <ShiftsTab /> },
       ].filter(Boolean)} />
     </>
@@ -84,16 +101,28 @@ function ScheduleTab() {
   const { data: users } = useCol('users')
   const { data: roles } = useCol('roles')
   const { data: areas } = useCol('areas')
-  const shifts = byId(useCol('shifts').data)
+  const shiftList = useCol('shifts').data
+  const shifts = byId(shiftList)
   const areaMap = byId(areas)
   const crud = useCrud('schedules', 'lịch')
+  const run = useRun()
   const [week, setWeek] = useState(dayjs().startOf('week'))
   const [role, setRole] = useState()
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState(null)
+  const [attendanceOpen, setAttendanceOpen] = useState(false)
   const days = Array.from({ length: 7 }, (_, i) => week.add(i, 'day'))
   const schedules = useSchedules(week, week.add(6, 'day'))
+  const todayStr = dayjs().format('YYYY-MM-DD')
+  const todaySchedules = useSchedules(dayjs(), dayjs(), { enabled: attendanceOpen })
   const staff = users.filter((u) => u.kind === 'STAFF' && u.workStatus !== 'QUIT' && roles.find((r) => r.id === u.roleId)?.code !== 'ADMIN' && (!role || u.roleId === role) && matches(q, u.fullName))
+  const defaultShiftId = shiftList[0]?.id
+
+  const copyFromPrevWeek = () => run(() => api.copyScheduleWeek(week.format('YYYY-MM-DD'))).then((res) => {
+    if (res) {
+      toast.success(`Đã chép ${res.created} ca (bỏ qua ${res.skipped} ca trùng/nghỉ)`)
+    }
+  })
 
   return (
     <>
@@ -105,6 +134,15 @@ function ScheduleTab() {
         </Space.Compact>
         <Input allowClear prefix={<Search size={16} />} placeholder="Tìm nhân viên" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select allowClear placeholder="Vai trò" value={role} onChange={setRole} options={roles.filter((r) => !['CUSTOMER', 'ADMIN'].includes(r.code)).map((r) => ({ value: r.id, label: r.name }))} />
+        <div style={{ flex: 1 }} />
+        {write && (
+          <Space wrap>
+            <Button icon={<ClipboardCheck size={16} />} onClick={() => setAttendanceOpen(true)}>Điểm danh hôm nay</Button>
+            <Popconfirm title={`Sao chép lịch từ tuần trước sang tuần ${week.format('DD/MM')}?`} okText="Sao chép" cancelText="Hủy" onConfirm={copyFromPrevWeek}>
+              <Button icon={<Copy size={16} />} loading={run.pending}>Chép tuần trước</Button>
+            </Popconfirm>
+          </Space>
+        )}
       </Toolbar>
       <div style={{ overflowX: 'auto' }}>
         <table className="week">
@@ -112,7 +150,7 @@ function ScheduleTab() {
           <tbody>
             {staff.map((u) => (
               <tr key={u.id}>
-                <th scope="row">{u.fullName}<div className="muted" style={{ fontWeight: 400, fontSize: 12 }}>{roles.find((r) => r.id === u.roleId)?.name}</div></th>
+                <th scope="row">{u.fullName}<div className="muted" style={{ fontWeight: 400, fontSize: 12 }}>{roles.find((r) => r.id === u.roleId)?.name ?? u.position}</div></th>
                 {days.map((d) => {
                   const ds = d.format('YYYY-MM-DD')
                   const list = schedules.filter((s) => s.employeeId === u.id && s.date === ds)
@@ -120,10 +158,10 @@ function ScheduleTab() {
                     <td key={ds} className={d.isSame(dayjs(), 'day') ? 'today' : ''}>
                       {list.map((s) => (
                         <button type="button" key={s.id} className={`shift-chip${s.status === 'ABSENT' ? ' absent' : ''}`} disabled={!write} onClick={() => setEditing(s)}>
-                          {shifts[s.shiftId]?.name.replace('Ca ', '')}{s.areaId && ` · ${areaMap[s.areaId]?.name}`}{s.status === 'ABSENT' && ' · vắng'}
+                          {shifts[s.shiftId]?.name.replace('Ca ', '')}{s.areaId && ` · ${areaMap[s.areaId]?.name}`}{s.status === 'PRESENT' && ' ✓'}{s.status === 'ABSENT' && ' · vắng'}
                         </button>
                       ))}
-                      {write && <Button className="add-shift" type="text" size="small" aria-label={`Thêm ca ${u.fullName} ${d.format('DD/MM')}`} icon={<Plus size={14} />} onClick={() => setEditing({ employeeId: u.id, date: ds, shiftId: 1, status: 'SCHEDULED' })} />}
+                      {write && defaultShiftId && <Button className="add-shift" type="text" size="small" aria-label={`Thêm ca ${u.fullName} ${d.format('DD/MM')}`} icon={<Plus size={14} />} onClick={() => setEditing({ employeeId: u.id, date: ds, shiftId: defaultShiftId, status: 'SCHEDULED' })} />}
                     </td>
                   )
                 })}
@@ -135,10 +173,11 @@ function ScheduleTab() {
       {editing && (
         <FormModal title="ca làm" value={editing} onClose={() => setEditing(null)} onSubmit={(v) => {
           const dup = schedules.some((s) => s.id !== editing.id && s.employeeId === editing.employeeId && s.date === editing.date && s.shiftId === v.shiftId)
-          return dup ? crud.run(() => Promise.reject(new Error('Nhân viên đã có ca này trong ngày'))) : crud.save(editing, { ...editing, ...v, areaId: v.areaId ?? null })
+          return dup ? crud.run(() => Promise.reject(new Error('Nhân viên đã có ca này trong ngày')))
+            : crud.save(editing, { ...editing, ...v, areaId: v.areaId ?? null, clearArea: v.areaId == null })
         }}>
           <p className="muted">{users.find((u) => u.id === editing.employeeId)?.fullName} · {fmtDate(editing.date)}</p>
-          <Form.Item name="shiftId" label="Ca" rules={[{ required: true }]}><Select options={Object.values(shifts).map((s) => ({ value: s.id, label: `${s.name} ${s.start}–${s.end}` }))} /></Form.Item>
+          <Form.Item name="shiftId" label="Ca" rules={[{ required: true, message: 'Chọn ca' }]}><Select options={shiftList.map((s) => ({ value: s.id, label: `${s.name} ${s.start}–${s.end}` }))} /></Form.Item>
           <Form.Item name="areaId" label="Khu vực phụ trách"><Select allowClear options={areas.map((a) => ({ value: a.id, label: a.name }))} /></Form.Item>
           <Form.Item name="status" label="Chấm công"><Select options={toOptions(SCHEDULE_STATUS)} /></Form.Item>
           {editing.id && (
@@ -148,6 +187,153 @@ function ScheduleTab() {
           )}
         </FormModal>
       )}
+      {attendanceOpen && (
+        <TodayAttendanceModal
+          todayStr={todayStr}
+          rows={todaySchedules}
+          users={byId(users)}
+          shifts={shifts}
+          areas={areaMap}
+          onClose={() => setAttendanceOpen(false)}
+        />
+      )}
+    </>
+  )
+}
+
+function TodayAttendanceModal({ todayStr, rows, users, shifts, areas, onClose }) {
+  const run = useRun()
+  const mark = (id, status) => run(() => api.setScheduleAttendance(id, status), status === 'PRESENT' ? 'Đã chấm có mặt' : 'Đã đánh dấu vắng')
+  return (
+    <Modal open title={`Điểm danh hôm nay (${fmtDate(todayStr)})`} footer={null} width={720} onCancel={onClose}>
+      <Table rowKey="id" dataSource={rows} pagination={false} locale={{ emptyText: 'Hôm nay chưa có lịch ca nào' }} columns={[
+        { title: 'Nhân viên', render: (_, s) => <b>{users[s.employeeId]?.fullName ?? `#${s.employeeId}`}</b> },
+        { title: 'Ca', render: (_, s) => `${shifts[s.shiftId]?.name ?? ''} (${shifts[s.shiftId]?.start}–${shifts[s.shiftId]?.end})` },
+        { title: 'Khu vực', render: (_, s) => areas[s.areaId]?.name ?? 'Không gán' },
+        { title: 'Trạng thái', dataIndex: 'status', render: (v) => <StatusTag map={SCHEDULE_STATUS} value={v} /> },
+        {
+          title: 'Điểm danh',
+          width: 190,
+          render: (_, s) => (
+            <Space size={6}>
+              <Button size="small" type={s.status === 'PRESENT' ? 'primary' : 'default'} icon={<Check size={14} />} disabled={s.status === 'PRESENT'} onClick={() => mark(s.id, 'PRESENT')}>Có mặt</Button>
+              <Button size="small" danger={s.status === 'ABSENT'} icon={<X size={14} />} disabled={s.status === 'ABSENT'} onClick={() => mark(s.id, 'ABSENT')}>Vắng</Button>
+            </Space>
+          ),
+        },
+      ]} />
+    </Modal>
+  )
+}
+
+function ScheduleRequestsTab({ requests }) {
+  const { can } = useStaff()
+  const manage = can('schedule:manage')
+  const { data: areas } = useCol('areas')
+  const run = useRun()
+  const [statusFilter, setStatusFilter] = useState('PENDING')
+  const [approving, setApproving] = useState(null)
+  const [rejecting, setRejecting] = useState(null)
+
+  const filtered = statusFilter ? requests.filter((r) => r.status === statusFilter) : requests
+
+  return (
+    <>
+      <Toolbar onReset={() => setStatusFilter('PENDING')}>
+        <Select allowClear placeholder="Trạng thái" value={statusFilter} onChange={setStatusFilter} options={toOptions(SCHEDULE_REQ_STATUS)} style={{ minWidth: 160 }} />
+      </Toolbar>
+      <Table rowKey="id" dataSource={filtered} pagination={false} locale={{ emptyText: 'Không có yêu cầu nào' }} columns={[
+        { title: 'Nhân viên', dataIndex: 'employeeName', render: (v) => <b>{v}</b> },
+        { title: 'Loại', dataIndex: 'type', width: 120, render: (v) => <StatusTag map={SCHEDULE_REQ_TYPE} value={v} /> },
+        { title: 'Ngày', dataIndex: 'date', width: 120, render: fmtDate },
+        { title: 'Ca', width: 170, render: (_, r) => `${r.shiftName ?? ''} (${r.shiftTime ?? ''})` },
+        { title: 'Lý do', dataIndex: 'reason', ellipsis: true },
+        { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (v) => <StatusTag map={SCHEDULE_REQ_STATUS} value={v} /> },
+        { title: 'Ghi chú duyệt', dataIndex: 'rejectReason', ellipsis: true, render: (v, r) => v || (r.reviewedByName ? `Bởi ${r.reviewedByName}` : '') },
+        manage && {
+          title: '',
+          width: 160,
+          render: (_, r) => r.status === 'PENDING' && (
+            <Space size={6}>
+              {r.type === 'REGISTER' ? (
+                <Button size="small" type="primary" onClick={() => setApproving(r)}>Duyệt</Button>
+              ) : (
+                <Popconfirm title={`Duyệt xin nghỉ của ${r.employeeName} ngày ${fmtDate(r.date)}?`} okText="Duyệt" cancelText="Hủy"
+                  onConfirm={() => run(() => api.approveScheduleRequest(r.id), 'Đã duyệt xin nghỉ')}>
+                  <Button size="small" type="primary">Duyệt</Button>
+                </Popconfirm>
+              )}
+              <Button size="small" danger onClick={() => setRejecting(r)}>Từ chối</Button>
+            </Space>
+          ),
+        },
+      ].filter(Boolean)} />
+
+      {approving && (
+        <FormModal title="duyệt đăng ký ca" value={{}} okText="Duyệt ca" onClose={() => setApproving(null)}
+          onSubmit={(v) => run(() => api.approveScheduleRequest(approving.id, v.areaId ?? null), 'Đã duyệt và thêm vào lịch')}>
+          <p className="muted">{approving.employeeName} · {fmtDate(approving.date)} · {approving.shiftName} ({approving.shiftTime})</p>
+          <Form.Item name="areaId" label="Khu vực phân công (không bắt buộc)">
+            <Select allowClear placeholder="Chọn khu vực" options={areas.map((a) => ({ value: a.id, label: a.name }))} />
+          </Form.Item>
+        </FormModal>
+      )}
+      {rejecting && (
+        <FormModal title="từ chối yêu cầu" value={{}} okText="Từ chối" onClose={() => setRejecting(null)}
+          onSubmit={(v) => run(() => api.rejectScheduleRequest(rejecting.id, v.reason), 'Đã từ chối yêu cầu')}>
+          <p className="muted">{rejecting.employeeName} · {fmtDate(rejecting.date)} · {rejecting.shiftName}</p>
+          <Form.Item name="reason" label="Lý do từ chối" rules={R.text(255)}>
+            <Input.TextArea rows={2} maxLength={255} placeholder="Ví dụ: Ca này đã đủ người" />
+          </Form.Item>
+        </FormModal>
+      )}
+    </>
+  )
+}
+
+function AttendanceSummaryTab() {
+  const [month, setMonth] = useState(dayjs())
+  const ym = month.format('YYYY-MM')
+  const { data: rows = [], isLoading } = useApiQuery({
+    queryKey: ['db', 'scheduleSummary', ym],
+    queryFn: () => api.scheduleSummary(ym),
+  })
+
+  const exportCsv = () => {
+    const header = 'Nhân viên,Chức vụ,Vai trò,Tổng ca xếp,Có mặt,Vắng,Chưa chấm,Giờ công'
+    const body = rows.map((r) => [
+      `"${String(r.fullName).replace(/"/g, '""')}"`,
+      `"${String(r.position ?? '').replace(/"/g, '""')}"`,
+      `"${String(r.roleName ?? '').replace(/"/g, '""')}"`,
+      r.totalShifts,
+      r.presentCount,
+      r.absentCount,
+      r.scheduledCount,
+      `"${fmtHours(r.workedMinutes)}"`,
+    ].join(','))
+    const csv = '\uFEFF' + [header, ...body].join('\n')
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `bang-cong-${ym}.csv` })
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
+  return (
+    <>
+      <Toolbar>
+        <DatePicker picker="month" value={month} onChange={(m) => m && setMonth(m)} format="MM/YYYY" allowClear={false} />
+        <div style={{ flex: 1 }} />
+        <Button icon={<Download size={16} />} disabled={!rows.length} onClick={exportCsv}>Xuất CSV</Button>
+      </Toolbar>
+      <Table rowKey="employeeId" loading={isLoading} dataSource={rows} pagination={false} scroll={{ x: 760, y: 480 }} columns={[
+        { title: 'Nhân viên', dataIndex: 'fullName', render: (v) => <b>{v}</b> },
+        { title: 'Chức vụ', dataIndex: 'position', width: 130 },
+        { title: 'Vai trò', dataIndex: 'roleName', width: 140 },
+        { title: 'Tổng ca', dataIndex: 'totalShifts', width: 95, className: 'num' },
+        { title: 'Có mặt', dataIndex: 'presentCount', width: 95, className: 'num', render: (v) => <Tag color="green">{v}</Tag> },
+        { title: 'Vắng', dataIndex: 'absentCount', width: 90, className: 'num', render: (v) => (v > 0 ? <Tag color="red">{v}</Tag> : 0) },
+        { title: 'Chưa chấm', dataIndex: 'scheduledCount', width: 100, className: 'num' },
+        { title: 'Giờ công', width: 120, className: 'num', render: (_, r) => <b>{fmtHours(r.workedMinutes)}</b> },
+      ]} />
     </>
   )
 }
