@@ -112,6 +112,15 @@ export const api = {
 
   // Lịch ca theo khoảng ngày (YYYY-MM-DD), tối đa 62 ngày
   schedules: (from, to) => get(`/schedules${qs({ from, to })}`),
+  copyScheduleWeek: (targetWeekStart) => post('/schedules/copy-week', { targetWeekStart }),
+  checkInSchedule: (id) => post(`/schedules/${id}/check-in`),
+  setScheduleAttendance: (id, status) => post(`/schedules/${id}/attendance`, { status }),
+  scheduleSummary: (month) => get(`/schedules/summary${qs({ month })}`),
+  scheduleRequests: (status) => get(`/schedule-requests${qs({ status })}`),
+  createScheduleRequest: (body) => post('/schedule-requests', body),
+  cancelScheduleRequest: (id) => post(`/schedule-requests/${id}/cancel`),
+  approveScheduleRequest: (id, areaId = null) => post(`/schedule-requests/${id}/approve`, { areaId }),
+  rejectScheduleRequest: (id, reason) => post(`/schedule-requests/${id}/reject`, { reason }),
   // Voucher đang dùng được (thu ngân chọn khi thanh toán)
   runningVouchers: () => get('/vouchers?state=RUNNING&limit=100').then((p) => p.items),
 
