@@ -54,15 +54,17 @@ export function refreshSession(kind = authKind()) {
   return refreshing
 }
 
-export async function http(method, path, body) {
-  const table = !!tableToken()
+/** asUser: khách đã đăng nhập thì dùng token tài khoản cả ở trang bàn (token phiên bàn không mang danh tính khách). */
+export async function http(method, path, body, asUser = false) {
+  const token = () => (asUser && useAuth.getState().token) || currentToken()
+  const table = !!tableToken() && !(asUser && useAuth.getState().token)
   try {
-    return await send(method, path, body, currentToken())
+    return await send(method, path, body, token())
   } catch (e) {
     // Access token hết hạn (15 phút): làm mới một lần rồi gửi lại. Token khách tại bàn không làm mới được.
     if (e.status !== 401 || table || path.startsWith('/auth/') || !useAuth.getState().token) throw e
     if (!(await refreshSession())) throw e
-    return send(method, path, body, currentToken())
+    return send(method, path, body, token())
   }
 }
 

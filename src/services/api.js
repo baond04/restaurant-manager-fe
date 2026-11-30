@@ -1,6 +1,6 @@
 // Lớp gọi nghiệp vụ: mỗi hàm là một API REST của Spring Boot (Swagger: http://localhost:8080/swagger-ui.html).
 // Các trang chỉ gọi qua đây; tên hàm giữ nguyên từ bản giao diện chạy dữ liệu giả để không phải sửa trang.
-import { authKind, del, get, patch, post, sendWithToken } from '@/services/httpClient'
+import { authKind, del, get, http, patch, post, sendWithToken } from '@/services/httpClient'
 import { useAuth } from '@/stores/authStore'
 import { useTable } from '@/stores/tableStore'
 
@@ -145,7 +145,8 @@ export const api = {
   publicVouchers: () => get('/vouchers/public'),
 
   // Trợ lý AI
-  chat: (sessionId, message) => post('/chat', { sessionId, message }),
+  // trợ lý cần biết khách là ai (dị ứng trong tài khoản, gợi ý cá nhân hóa) cả khi khách đang ở trang bàn
+  chat: (sessionId, message) => http('POST', '/chat', { sessionId, message }, true),
   chatFeedback: (sessionId, value, addedToCart = false) => post(`/chat/${sessionId}/feedback`, { value, addedToCart }),
   aiModel: () => get('/ai/model'),
   chatMessages: (sessionId) => get(`/chat-sessions/${encodeURIComponent(sessionId)}/messages`),
