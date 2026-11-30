@@ -64,8 +64,8 @@ export default function ChatWidget({ open, onClose, onAdd }) {
               {m.items?.map((it) => (
                 <div key={it.id} className="mt-2 flex items-center gap-3 border-t border-brand-100 pt-2">
                   <DishPhoto src={it.image} className="size-11 shrink-0 rounded-lg" />
-                  <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{it.name}</span><Money value={it.price} className="text-s5 text-brand-700" /></span>
-                  <Button size="sm" variant="ghost" asChild><Link to={`/menu/${it.id}`} onClick={onClose}><Eye size={14} aria-hidden="true" />Xem</Link></Button>
+                  <span className="min-w-0 flex-1"><span className="line-clamp-2 font-semibold">{it.name}</span><Money value={it.price} className="text-s5 text-brand-700" /></span>
+                  <Button size="icon-sm" variant="ghost" asChild><Link to={`/menu/${it.id}`} onClick={onClose} aria-label={`Xem ${it.name}`}><Eye size={16} aria-hidden="true" /></Link></Button>
                   {onAdd && <Button size="sm" variant="secondary" onClick={() => add(i, it)} aria-label={`Thêm ${it.name} vào giỏ`}><Plus size={14} aria-hidden="true" />Thêm</Button>}
                 </div>
               ))}
