@@ -39,8 +39,8 @@ export default function ChatWidget({ open, onClose, onAdd }) {
     api.chat(sessionId, q)
       .then((r) => {
         setSessionId(r.sessionId)
-        const picks = (r.itemIds ?? []).map((id) => items[id]).filter(Boolean)
-        setMsgs((m) => [...m, { role: 'ai', text: r.reply, items: picks, actions: actionsFor(r), feedback: 0 }])
+        // giữ id, tra món lúc vẽ: hỏi ngay khi trang vừa mở (thực đơn chưa tải xong) thì thẻ món vẫn hiện khi thực đơn về
+        setMsgs((m) => [...m, { role: 'ai', text: r.reply, itemIds: r.itemIds ?? [], actions: actionsFor(r), feedback: 0 }])
       }, (e) => setMsgs((m) => [...m, { role: 'ai', text: e.message, error: true }]))
       .finally(() => { setBusy(false); scroll() })
   }
@@ -61,7 +61,7 @@ export default function ChatWidget({ open, onClose, onAdd }) {
           {msgs.map((m, i) => (
             <div key={i} className={cn('max-w-[88%] rounded-site px-4 py-2.5 text-s4', m.role === 'me' ? 'ml-auto rounded-br-md bg-brand-700 text-white' : 'rounded-bl-md bg-white text-ink', m.error && 'text-danger')}>
               <p className="whitespace-pre-line">{m.text}</p>
-              {m.items?.map((it) => (
+              {m.itemIds?.map((id) => items[id]).filter(Boolean).map((it) => (
                 <div key={it.id} className="mt-2 flex items-center gap-3 border-t border-brand-100 pt-2">
                   <DishPhoto src={it.image} className="size-11 shrink-0 rounded-lg" />
                   <span className="min-w-0 flex-1"><span className="line-clamp-2 font-semibold">{it.name}</span><Money value={it.price} className="text-s5 text-brand-700" /></span>
