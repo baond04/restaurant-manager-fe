@@ -201,7 +201,7 @@ function Profile({ me }) {
   const names = (ids) => (ids ?? []).map((id) => tags.find((t) => t.id === id)?.name).filter(Boolean)
   const tagList = (ids) => (names(ids).length ? <span className="flex flex-wrap gap-1">{names(ids).map((n) => <Tag key={n} bordered={false}>{n}</Tag>)}</span> : <span className="text-ink-soft">Chưa chọn</span>)
   const rows = [['Họ tên', me.fullName], ['Số điện thoại', me.phone || <span className="text-ink-soft">Chưa có</span>], ['Email', me.email],
-    ['Món bạn thích', tagList(me.likeTagIds)], ['Dị ứng', tagList(me.allergyTagIds)]]
+    ['Dị ứng', tagList(me.allergyTagIds)]]
   return (
     <section className={card}>
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -216,11 +216,10 @@ function Profile({ me }) {
         )
         : (
           <Form layout="vertical" initialValues={me} requiredMark={false}
-            onFinish={({ fullName, phone, likeTagIds, allergyTagIds }) => run(() => api.update('users', me.id, { fullName: fullName.trim(), phone: phone.trim(), likeTagIds, allergyTagIds }), 'Đã lưu thông tin').then(() => setEditing(false), () => {})}>
+            onFinish={({ fullName, phone, allergyTagIds }) => run(() => api.update('users', me.id, { fullName: fullName.trim(), phone: phone.trim(), allergyTagIds }), 'Đã lưu thông tin').then(() => setEditing(false), () => {})}>
             <Form.Item name="fullName" label="Họ tên" rules={R.name('Họ tên', 100)}><Input maxLength={100} autoComplete="name" /></Form.Item>
             <Form.Item name="phone" label="Số điện thoại" rules={R.phone()}><Input maxLength={10} inputMode="tel" autoComplete="tel" /></Form.Item>
             <Form.Item name="email" label="Email" extra="Email dùng để đăng nhập, không đổi được"><Input disabled /></Form.Item>
-            <Form.Item name="likeTagIds" label="Món bạn thích" extra="Trợ lý AI dùng để gợi ý món"><Select mode="multiple" options={opts} optionFilterProp="label" maxCount={10} /></Form.Item>
             <Form.Item name="allergyTagIds" label="Dị ứng" extra="Món có thành phần này sẽ không được gợi ý"><Select mode="multiple" optionFilterProp="label" options={opts.filter((o) => tags.find((t) => t.id === o.value)?.type === 'INGREDIENT')} /></Form.Item>
             <div className="flex gap-2">
               <Button type="primary" htmlType="submit" loading={run.pending}>Lưu</Button>
