@@ -71,7 +71,7 @@ export function buildSeed() {
     .map((name, i) => ({ id: i + 1, name, sortOrder: i + 1, isActive: true }))
   const tags = [
     ['Cay', 'TASTE'], ['Ít cay', 'TASTE'], ['Chay', 'DIET'], ['Hải sản', 'INGREDIENT'], ['Bò', 'INGREDIENT'], ['Heo', 'INGREDIENT'],
-    ['Đậu phộng', 'INGREDIENT'], ['Gà', 'INGREDIENT'], ['Món nước', 'CUISINE'], ['Miền Bắc', 'CUISINE'], ['Miền Trung', 'CUISINE'], ['Miền Nam', 'CUISINE'], ['Tiệc', 'OCCASION'],
+    ['Đậu phộng', 'INGREDIENT'], ['Gà', 'INGREDIENT'], ['Món nước', 'CUISINE'], ['Miền Bắc', 'CUISINE'], ['Miền Trung', 'CUISINE'], ['Miền Nam', 'CUISINE'],
   ].map(([name, type], i) => ({ id: i + 1, name, type }))
   const itemDefs = [
     // [tên, danh mục, giá, ảnh, tag ids, phút]
@@ -80,10 +80,10 @@ export function buildSeed() {
     ['Phở bò tái', 2, 75000, 'pho', [5, 9, 10], 8], ['Bún chả Hà Nội', 2, 70000, 'buncha', [6, 10], 12], ['Bún bò Huế', 2, 75000, 'bunbohue', [1, 5, 6, 9, 11], 10],
     ['Mì Quảng', 2, 70000, 'miquang', [4, 6, 7, 11], 10], ['Phở gà', 2, 70000, 'phoga', [8, 9, 10], 8], ['Bún riêu cua', 2, 65000, 'bunrieu', [4, 9, 10], 10],
     ['Cơm tấm sườn bì', 3, 70000, 'comtam', [6, 12], 10], ['Cơm chiên hải sản', 3, 85000, 'comchien', [4], 12], ['Cơm gà Hội An', 3, 75000, 'comga', [8, 11], 10],
-    ['Bò lúc lắc', 4, 165000, 'boluclac', [5, 12, 13], 15], ['Cá kho tộ', 4, 135000, 'cakho', [12], 20], ['Gà nướng mật ong', 4, 185000, 'ganuong', [8, 13], 25],
-    ['Tôm rang muối', 4, 195000, 'tomrang', [1, 4, 13], 15], ['Sườn nướng', 4, 155000, 'suonnuong', [6, 13], 20], ['Đậu hũ sốt cà', 4, 65000, 'dausotca', [3], 10],
+    ['Bò lúc lắc', 4, 165000, 'boluclac', [5, 12], 15], ['Cá kho tộ', 4, 135000, 'cakho', [12], 20], ['Gà nướng mật ong', 4, 185000, 'ganuong', [8], 25],
+    ['Tôm rang muối', 4, 195000, 'tomrang', [1, 4], 15], ['Sườn nướng', 4, 155000, 'suonnuong', [6], 20], ['Đậu hũ sốt cà', 4, 65000, 'dausotca', [3], 10],
     ['Rau muống xào tỏi', 5, 55000, 'raumuong', [3], 6], ['Cải thìa xào nấm', 5, 60000, 'caixao', [3], 8], ['Rau củ chấm mắm', 5, 50000, 'rauluoc', [3], 8],
-    ['Lẩu thái hải sản', 6, 389000, 'lauthai', [1, 4, 9, 13], 20], ['Lẩu bò nhúng giấm', 6, 359000, 'laubo', [5, 9, 13], 20], ['Lẩu nấm chay', 6, 289000, 'launam', [3, 9], 20],
+    ['Lẩu thái hải sản', 6, 389000, 'lauthai', [1, 4, 9], 20], ['Lẩu bò nhúng giấm', 6, 359000, 'laubo', [5, 9], 20], ['Lẩu nấm chay', 6, 289000, 'launam', [3, 9], 20],
     ['Cà phê sữa đá', 7, 35000, 'caphe', [], 3], ['Trà đá', 7, 10000, 'tra', [], 1], ['Nước mía', 7, 25000, 'nuocmia', [], 3],
     ['Trà chanh', 7, 25000, 'trachanh', [], 3], ['Sinh tố bơ', 7, 45000, 'sinhto', [], 5], ['Bia Hà Nội', 7, 25000, 'bia', [], 1],
     ['Chè ba màu', 8, 35000, 'che', [3], 3], ['Bánh flan', 8, 25000, 'flan', [], 2], ['Kem dừa', 8, 45000, 'kemdua', [], 3], ['Sữa chua nếp cẩm', 8, 30000, 'suachua', [3], 2],

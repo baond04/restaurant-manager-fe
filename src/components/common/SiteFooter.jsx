@@ -21,7 +21,6 @@ export default function SiteFooter({ className }) {
           <nav aria-label="Liên kết chân trang" className="flex flex-wrap gap-x-6 gap-y-2 text-s4 font-medium text-ink-soft">
             <Link to="/menu" className="transition hover:text-brand-700">Thực đơn</Link>
             <Link to="/booking" className="transition hover:text-brand-700">Đặt bàn</Link>
-            <Link to="/offers" className="transition hover:text-brand-700">Ưu đãi</Link>
             <Link to="/contact" className="transition hover:text-brand-700">Liên hệ</Link>
             <Link to="/credits" className="transition hover:text-brand-700">Nguồn ảnh</Link>
             <Link to="/staff/login" className="transition hover:text-brand-700">Nhân viên</Link>

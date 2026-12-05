@@ -5,7 +5,6 @@ import {
 import { Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Logo } from '@/components/brand'
-import SiteFooter from '@/components/common/SiteFooter'
 import { EmptyState, PageLoader } from '@/components/data/EmptyState'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/ui/command'
@@ -198,7 +197,6 @@ export default function StaffLayout() {
               {FULL_BLEED.has(current) ? <Outlet /> : <div className="main"><Outlet /></div>}
             </Suspense>
           </div>
-          <SiteFooter />
         </main>
       </div>
       <CommandPalette open={search} onOpenChange={setSearch} groups={groups} />
