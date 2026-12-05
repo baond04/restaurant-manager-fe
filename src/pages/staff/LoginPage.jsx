@@ -2,7 +2,6 @@ import { Button, Form, Input } from 'antd'
 import { UtensilsCrossed } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import SiteFooter from '@/components/common/SiteFooter'
 import { signIn } from '@/services/api'
 
 export default function StaffLogin() {
@@ -31,7 +30,6 @@ export default function StaffLogin() {
           </Form>
         </div>
       </div>
-      <SiteFooter />
     </div>
   )
 }
