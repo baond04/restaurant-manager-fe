@@ -5,12 +5,14 @@ import { ItemProgress, Money, QtyStepper, StatusPill } from '@/components/brand'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/services/api'
+import { useLiveInterval } from '@/services/realtime'
 import { byId, useApiQuery, useCol, useCustomerRow, useRun } from '@/hooks/useApi'
 import { useStaff } from '@/stores/authStore'
 import { REQUEST_TYPE, RES_STATUS, TABLE_STATUS } from '@/constants'
-import { atSlot, busyWindow, tableConflict } from '@/utils/booking'
+import { atSlot, busyWindow, RESERVATION_MINUTES, tableConflict } from '@/utils/booking'
 import { cn } from '@/utils/cn'
 import { dayjs, fmtDateTime, fmtTime, since } from '@/utils/format'
+import { isEmail } from '@/utils/rules'
 import MoveTableDialog from '@/pages/staff/components/MoveTableDialog'
 
 const PILL = { AVAILABLE: 'outline', RESERVED: 'soft', OCCUPIED: 'solid', CLEANING: 'soft', DISABLED: 'mute' }
@@ -34,16 +36,21 @@ export default function TablePanel({
   const { user, can } = useStaff()
   const run = useRun()
   const nav = useNavigate()
+  const liveInterval = useLiveInterval(15_000)
   const { data: tables } = useCol('tables')
   const { data: areas } = useCol('areas')
   const { data: floors } = useCol('floors')
-  const { data: orders } = useCol('activeOrders', { refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true })
-  const { data: lines } = useCol('activeLines', { refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true })
+  const { data: orders } = useCol('activeOrders', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
+  const { data: lines } = useCol('activeLines', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
   const { data: reqs } = useCol('serviceRequests')
   const items = byId(useCol('items').data)
   const [guests, setGuests] = useState(2)
-  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [linkResId, setLinkResId] = useState(null)
   const [moving, setMoving] = useState(false)
+  const trimmedEmail = email.trim()
+  const emailValid = !trimmedEmail || isEmail(trimmedEmail)
+  const nearbyRes = isLive ? dayReservations.find((r) => r.status === 'CONFIRMED' && Math.abs(dayjs(r.time).diff(dayjs(), 'minute')) <= RESERVATION_MINUTES) : null
 
   const viewDate = date ? dayjs(date) : dayjs()
   const isToday = viewDate.isSame(dayjs(), 'day')
@@ -174,11 +181,20 @@ export default function TablePanel({
         {isLive && o && (
           <section className="rounded-panel bg-brand-50 p-4">
             {o.customerId
-              ? <p className="text-s4 text-ink">Khách: <b>{customer?.fullName ?? `#${o.customerId}`}</b> · lưu lịch sử ăn</p>
+              ? (
+                <p className="text-s4 text-ink">
+                  Khách: <b>{customer?.fullName ?? who?.customerName ?? `#${o.customerId}`}</b>
+                  {(customer?.email ?? who?.customerEmail) && <span className="text-ink-soft"> · {customer?.email ?? who?.customerEmail}</span>}
+                  <span className="mt-0.5 block text-s6 text-ink-soft">Đã gắn tài khoản · lưu lịch sử đặt bàn, gọi món & hóa đơn</span>
+                </p>
+              )
               : can('order:create') && (
-                <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => api.attachCustomer(o.id, phone.trim()), 'Đã gắn khách vào đơn').then(() => setPhone(''), () => {}) }}>
-                  <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="SĐT khách có tài khoản" inputMode="tel" aria-label="Số điện thoại khách" className="h-9 bg-white" />
-                  <Button size="sm" type="submit" disabled={!/^0\d{9}$/.test(phone.trim())}>Gắn khách</Button>
+                <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); run(() => api.attachCustomer(o.id, { email: trimmedEmail }), 'Đã gắn khách vào đơn').then(() => setEmail(''), () => {}) }}>
+                  <div className="flex gap-2">
+                    <Input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email khách có tài khoản" aria-label="Email khách có tài khoản" className="h-9 bg-white" />
+                    <Button size="sm" type="submit" disabled={!trimmedEmail || !emailValid}>Gắn khách</Button>
+                  </div>
+                  {!emailValid && <p className="text-s6 text-danger">Email chưa đúng định dạng</p>}
                 </form>
               )}
           </section>
@@ -187,7 +203,17 @@ export default function TablePanel({
         {isLive && t.status === 'AVAILABLE' && can('table:operate') && (
           <section className="space-y-3 rounded-panel bg-brand-50 p-4">
             <div className="flex items-center justify-between"><span className="text-s3 font-bold text-ink">Số khách</span><QtyStepper value={guests} min={1} onChange={(g) => setGuests(Math.min(g, t.seats + 4))} label="khách" /></div>
-            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="SĐT khách có tài khoản (không bắt buộc)" inputMode="tel" aria-label="Số điện thoại khách" className="h-9 bg-white" />
+            <div className="space-y-1">
+              <Input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email khách có tài khoản (không bắt buộc)" aria-label="Email khách có tài khoản" className="h-9 bg-white" />
+              {!emailValid && <p className="text-s6 text-danger">Email chưa đúng định dạng</p>}
+              <p className="text-s6 text-ink-soft">Nếu khách có tài khoản, nhập email để lưu lịch sử bàn, gọi món và hóa đơn.</p>
+            </div>
+            {nearbyRes && (
+              <label className="flex cursor-pointer items-center gap-2 text-s5 text-ink">
+                <input type="checkbox" checked={linkResId === nearbyRes.id} onChange={(e) => setLinkResId(e.target.checked ? nearbyRes.id : null)} className="size-4 accent-brand-700" />
+                <span>Gắn lượt đặt {fmtTime(nearbyRes.time)} · {nearbyRes.guestName}</span>
+              </label>
+            )}
           </section>
         )}
       </div>
@@ -196,7 +222,7 @@ export default function TablePanel({
         {isLive ? (
           <>
             {o && <div className="flex items-baseline justify-between pb-1"><span className="text-s4 text-ink-soft">Tạm tính</span><Money value={total} className="text-s1 font-extrabold text-brand-800" /></div>}
-            {t.status === 'AVAILABLE' && can('table:operate') && <Button size="lg" className="w-full" loading={run.pending} disabled={!!phone.trim() && !/^0\d{9}$/.test(phone.trim())} onClick={() => run(() => api.openTable(t.id, { guestCount: guests, customerPhone: phone.trim() }), `Đã mở bàn ${t.code}`).then(() => setPhone(''), () => {})}>Mở bàn</Button>}
+            {t.status === 'AVAILABLE' && can('table:operate') && <Button size="lg" className="w-full" loading={run.pending} disabled={!emailValid} onClick={() => run(() => api.openTable(t.id, { guestCount: guests, reservationId: linkResId || null, customerEmail: trimmedEmail || null }), `Đã mở bàn ${t.code}`).then(() => { setEmail(''); setLinkResId(null) }, () => {})}>Mở bàn</Button>}
             {o && (
               <div className="grid grid-cols-2 gap-2">
                 {can('order:create') && <Button size="lg" onClick={() => nav(`/staff/pos?table=${t.id}`)}>Gọi thêm</Button>}
@@ -228,10 +254,11 @@ export default function TablePanel({
 
 /** Ai đang ngồi bàn: ngồi từ lúc nào, ai đặt hoặc ai vào bàn, nhân viên nào mở hoặc xác nhận. */
 function WhoSits({ o, who }) {
+  const contact = [who?.customerEmail, who?.customerPhone].filter(Boolean).join(' · ')
   const guest = who?.reservationName
     ? <>{who.reservationName} · {who.reservationPhone}<span className="block text-s6 font-normal text-ink-soft">Đặt bàn trước, hẹn {fmtDateTime(who.reservationTime)}</span></>
     : who?.customerName
-      ? <>{who.customerName}{who.customerPhone && ` · ${who.customerPhone}`}<span className="block text-s6 font-normal text-ink-soft">Khách có tài khoản</span></>
+      ? <>{who.customerName}{contact && ` · ${contact}`}<span className="block text-s6 font-normal text-ink-soft">Khách có tài khoản</span></>
       : who?.webGuestName
         ? <>{who.webGuestName}<span className="block text-s6 font-normal text-ink-soft">Vào bàn trên web</span></>
         : <span className="font-normal text-ink-soft">Khách vãng lai</span>

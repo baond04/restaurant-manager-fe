@@ -8,6 +8,7 @@ import { Combobox } from '@/components/ui/combobox'
 import { Field, Input } from '@/components/ui/input'
 import { useCol } from '@/hooks/useApi'
 import { api } from '@/services/api'
+import { useRealtimeState } from '@/services/realtime'
 import { useCustomer } from '@/stores/authStore'
 import { useCart } from '@/stores/cartStore'
 import { useTable } from '@/stores/tableStore'
@@ -80,10 +81,11 @@ function Waiting({ request, onDone }) {
   const setRequest = useTable((s) => s.setRequest)
   const clearCart = useCart((s) => s.clear)
   const [cancelling, setCancelling] = useState(false)
+  const wsConnected = useRealtimeState((s) => s.connected)
   const q = useQuery({
     queryKey: ['join-status', request.id],
     queryFn: () => api.joinStatus(request.id, request.secret),
-    refetchInterval: (s) => (!s.state.data || s.state.data.status === 'PENDING' ? 3000 : false),
+    refetchInterval: (s) => (!wsConnected && (!s.state.data || s.state.data.status === 'PENDING') ? 5000 : false),
     retry: false,
   })
   const s = q.data

@@ -53,9 +53,18 @@ export const api = {
   customer: (id) => get(`/customers/${id}`),
 
   // Bàn và đơn
-  openTable: (tableId, { guestCount, reservationId = null, customerId = null, customerPhone = null }) =>
-    post(`/tables/${tableId}/open`, { guestCount, reservationId, customerId, customerPhone: customerPhone || null }),
-  attachCustomer: (orderId, phone) => post(`/orders/${orderId}/customer`, { phone }),
+  openTable: (tableId, { guestCount, reservationId = null, customerId = null, customerPhone = null, customerEmail = null }) =>
+    post(`/tables/${tableId}/open`, {
+      guestCount,
+      reservationId,
+      customerId,
+      customerPhone: customerPhone || null,
+      customerEmail: customerEmail || null,
+    }),
+  attachCustomer: (orderId, target) => post(`/orders/${orderId}/customer`, typeof target === 'string' ? { phone: target } : {
+    phone: target?.phone || null,
+    email: target?.email || null,
+  }),
   setTableStatus: (tableId, status) => post(`/tables/${tableId}/status`, { status }),
   moveTable: (orderId, toTableId) => post(`/orders/${orderId}/move`, { toTableId }),
   addOrderItems: ({ orderId, tableId, type = 'DINE_IN', lines, source = 'STAFF' }) =>
@@ -88,8 +97,8 @@ export const api = {
   // Thanh toán
   billPreview: (orderId, { voucherId } = {}) =>
     get(`/orders/${orderId}/bill-preview${voucherId ? `?voucherId=${voucherId}` : ''}`),
-  payBill: (orderId, { voucherId = null, method, customerPhone = null }) =>
-    post(`/orders/${orderId}/pay`, { voucherId, method, customerPhone: customerPhone || null }),
+  payBill: (orderId, { voucherId = null, method, customerPhone = null, customerEmail = null }) =>
+    post(`/orders/${orderId}/pay`, { voucherId, method, customerPhone: customerPhone || null, customerEmail: customerEmail || null }),
   voidBill: (id, reason) => post(`/bills/${id}/void`, { reason }),
   paymentQr: (orderId) => get(`/orders/${orderId}/payment-qr`),
   orderInfo: (orderId) => get(`/orders/${orderId}/info`),

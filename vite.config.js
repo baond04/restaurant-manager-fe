@@ -7,6 +7,11 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } }, // import '@/services/api' thay cho '../../shared/api/api'
-  // Dev: /api chuyển sang Spring Boot, cùng origin nên cookie refresh (SameSite=Strict) được gửi. Bản build dùng Nginx làm việc này.
-  server: { proxy: { '/api': process.env.VITE_API_TARGET ?? 'http://localhost:8080' } },
+  // Dev: /api/ws (WebSocket) và /api chuyển sang Spring Boot, cùng origin nên cookie refresh (SameSite=Strict) được gửi. Bản build dùng Nginx làm việc này.
+  server: {
+    proxy: {
+      '/api/ws': { target: process.env.VITE_API_TARGET ?? 'http://localhost:8080', ws: true },
+      '/api': process.env.VITE_API_TARGET ?? 'http://localhost:8080',
+    },
+  },
 })

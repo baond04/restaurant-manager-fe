@@ -5,6 +5,7 @@ import {
 import { Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Logo } from '@/components/brand'
+import RealtimeSync from '@/components/common/RealtimeSync'
 import { EmptyState, PageLoader } from '@/components/data/EmptyState'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/ui/command'
@@ -13,6 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { signOut } from '@/services/api'
 import { useAreaSession } from '@/services/httpClient'
+import { useLiveInterval } from '@/services/realtime'
 import { useApiQuery, useCol, useSchedules } from '@/hooks/useApi'
 import { api } from '@/services/api'
 import { useStaff } from '@/stores/authStore'
@@ -25,7 +27,8 @@ const FULL_BLEED = new Set(['tables']) // trang tự quản lý lề và vùng c
 
 /** Số đếm trên menu, máy chủ đếm bằng SQL (không tải danh sách); mục vai trò không được xem trả null. */
 function useNavCounts() {
-  const q = useApiQuery({ queryKey: ['db', 'navCounts'], queryFn: api.navCounts, refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true, retry: false })
+  const refetchInterval = useLiveInterval(10_000)
+  const q = useApiQuery({ queryKey: ['db', 'navCounts'], queryFn: api.navCounts, refetchInterval, refetchOnWindowFocus: true, retry: false })
   return { service: q.data?.service ?? 0, kitchen: q.data?.kitchen ?? 0, reservations: q.data?.reservations ?? 0, bills: q.data?.bills ?? 0 }
 }
 
@@ -73,16 +76,16 @@ function Sidebar({ visible, counts, user, onNavigate }) {
 }
 
 function Bell_({ canHandle, canBills, tables }) {
+  const refetchInterval = useLiveInterval(10_000)
   const joins = useApiQuery({
     queryKey: ['db', 'joinRequests'],
     queryFn: api.joinRequests,
     enabled: canHandle,
-    refetchInterval: 2000,
+    refetchInterval,
     refetchOnWindowFocus: true,
-    refetchIntervalInBackground: true,
   }).data ?? []
-  const reqs = useCol('serviceRequests', { enabled: canBills, refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true }).data
-  const orders = useCol('activeOrders', { enabled: canBills, refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true }).data
+  const reqs = useCol('serviceRequests', { enabled: canBills, refetchInterval }).data
+  const orders = useCol('activeOrders', { enabled: canBills, refetchInterval }).data
   const openOrderIds = new Set(orders.filter((o) => o.status === 'OPEN').map((o) => o.id))
   const payReqs = canBills
     ? reqs.filter((r) => ['TRANSFERRED', 'REQUEST_BILL'].includes(r.type) && r.status !== 'DONE' && openOrderIds.has(r.orderId))
@@ -168,6 +171,7 @@ export default function StaffLayout() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-white font-sans text-s4 text-ink">
+      <RealtimeSync mode="staff" />
       <aside className="hidden w-64 shrink-0 lg:block"><Sidebar {...sidebarProps} /></aside>
       <Sheet open={menu} onOpenChange={setMenu}>
         <SheetContent side="left" title="Menu" hideHeader className="max-w-64 [&>button]:text-white [&>button]:hover:bg-brand-800 [&>button]:hover:text-white"><Sidebar {...sidebarProps} onNavigate={() => setMenu(false)} /></SheetContent>

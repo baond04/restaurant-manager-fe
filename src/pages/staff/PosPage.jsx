@@ -3,6 +3,7 @@ import { Check, Search, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api } from '@/services/api'
+import { useLiveInterval } from '@/services/realtime'
 import { byId, useCol, useRun } from '@/hooks/useApi'
 import { useStaff } from '@/stores/authStore'
 import { ItemProgress } from '@/components/brand'
@@ -10,19 +11,18 @@ import { Chips, ItemThumb, PageHeader, StatusTag } from '@/components/common/ui'
 import { ITEM_STATUS, TABLE_STATUS } from '@/constants'
 import { matches, money } from '@/utils/format'
 
-const LIVE = { refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true }
-
 export default function PosPage() {
   const { user, can } = useStaff()
   const run = useRun()
   const [params, setParams] = useSearchParams()
+  const liveInterval = useLiveInterval(15_000)
   const { data: items } = useCol('items')
   const { data: cats } = useCol('categories')
   const { data: tables } = useCol('tables')
   const { data: areas } = useCol('areas')
   const { data: floors } = useCol('floors')
-  const { data: orders } = useCol('activeOrders', LIVE)
-  const { data: lines } = useCol('activeLines', LIVE)
+  const { data: orders } = useCol('activeOrders', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
+  const { data: lines } = useCol('activeLines', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
   const itemMap = byId(items)
   const [cat, setCat] = useState(0)
   const [q, setQ] = useState('')

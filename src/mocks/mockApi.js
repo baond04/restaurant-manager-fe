@@ -61,11 +61,16 @@ export const api = {
   },
 
   // --- Bàn và đơn
-  async openTable(tableId, { guestCount, openedBy, reservationId = null, customerId = null }) {
+  async openTable(tableId, { guestCount, openedBy, reservationId = null, customerId = null, customerPhone = null, customerEmail = null }) {
     const t = find('tables', tableId)
     if (t.status === 'OCCUPIED') fail(`Bàn ${t.code} đang có khách`)
     if (!t.isActive) fail(`Bàn ${t.code} đang ngừng dùng`)
-    const o = { id: nextId(), tableId, reservationId, customerId, openedBy, type: 'DINE_IN', guestCount, status: 'OPEN', openedAt: nowIso(), closedAt: null }
+    const resolvedId = customerId
+      ?? (customerEmail ? db.users.find((u) => u.kind === 'CUSTOMER' && u.email?.toLowerCase() === customerEmail.trim().toLowerCase())?.id : null)
+      ?? (customerPhone ? db.users.find((u) => u.kind === 'CUSTOMER' && u.phone === customerPhone.trim())?.id : null)
+    if (customerEmail && !resolvedId) fail(`Không có khách hàng nào dùng email ${customerEmail.trim()}`)
+    if (!customerEmail && customerPhone && !resolvedId) fail(`Không có khách nào dùng số ${customerPhone.trim()}`)
+    const o = { id: nextId(), tableId, reservationId, customerId: resolvedId, openedBy, type: 'DINE_IN', guestCount, status: 'OPEN', openedAt: nowIso(), closedAt: null }
     db.orders.push(o)
     t.status = 'OCCUPIED'
     save()

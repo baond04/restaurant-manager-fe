@@ -2,11 +2,12 @@ import { Alert, Badge, Button, DatePicker, Descriptions, Drawer, Input, InputNum
 import { useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { toast } from 'sonner'
-import { Calculator, Search } from 'lucide-react'
+import { Calculator, Copy, ExternalLink, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Invoice } from '@/pages/InvoicePage'
 import { useSearchParams } from 'react-router'
 import { api } from '@/services/api'
+import { useLiveInterval } from '@/services/realtime'
 import { byId, useApiQuery, useCol, useCustomerRow, usePaged, useRun, useRunningVouchers } from '@/hooks/useApi'
 import { useDebounced } from '@/hooks/useDebounced'
 import { dayRange } from '@/utils/range'
@@ -15,8 +16,8 @@ import { LoadMore, PageHeader, Stat, StatusTag, Toolbar } from '@/components/com
 import { BILL_STATUS, PAY_METHOD, toOptions } from '@/constants'
 import { calcBill, voucherDiscount } from '@/utils/billing'
 import { dayjs, fmtDateTime, fmtTime, matches, money, since } from '@/utils/format'
-
-const LIVE = { refetchInterval: 2000, refetchOnWindowFocus: true, refetchIntervalInBackground: true }
+import { isEmail, isPhone } from '@/utils/rules'
+import { copyText } from '@/utils/clipboard'
 
 export default function BillsPage() {
   const [params, setParams] = useSearchParams()
@@ -25,8 +26,9 @@ export default function BillsPage() {
   const [printBill, setPrintBill] = useState(null)
   const [closing, setClosing] = useState(false)
   const { can } = useStaff()
-  const { data: orders } = useCol('activeOrders', LIVE)
-  const { data: reqs } = useCol('serviceRequests', LIVE)
+  const liveInterval = useLiveInterval(15_000)
+  const { data: orders } = useCol('activeOrders', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
+  const { data: reqs } = useCol('serviceRequests', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
   const tables = byId(useCol('tables').data)
   const openOrderIds = new Set(orders.filter((o) => o.status === 'OPEN').map((o) => o.id))
   const payNotices = reqs.filter((r) => ['TRANSFERRED', 'REQUEST_BILL'].includes(r.type) && r.status !== 'DONE' && openOrderIds.has(r.orderId))
@@ -104,8 +106,9 @@ function ShiftClose({ onClose }) {
 
 function OpenOrders({ payNotices, onPay }) {
   const { can } = useStaff()
-  const { data: orders } = useCol('activeOrders', LIVE)
-  const { data: lines } = useCol('activeLines', LIVE)
+  const liveInterval = useLiveInterval(15_000)
+  const { data: orders } = useCol('activeOrders', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
+  const { data: lines } = useCol('activeLines', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
   const tables = byId(useCol('tables').data)
   const [q, setQ] = useState('')
   const [sort, setSort] = useState()
@@ -156,7 +159,7 @@ function OpenOrders({ payNotices, onPay }) {
         { title: 'Vào lúc', dataIndex: 'openedAt', render: (v) => `${fmtDateTime(v)} (${since(v)})` },
         { title: 'Số món', dataIndex: 'count', className: 'num' },
         { title: 'Tạm tính', dataIndex: 'subtotal', className: 'num', render: money },
-        { title: '', render: (_, o) => can('bill:pay') && <Button type="primary" disabled={o.waiting || !o.count} title={o.waiting ? 'Còn món chưa nấu xong' : !o.count ? 'Chưa có món' : undefined} onClick={() => onPay(o.id, o.notice?.type === 'TRANSFERRED' ? 'BANK_TRANSFER' : undefined)}>Thanh toán</Button> },
+        { title: '', render: (_, o) => can('bill:pay') && <Button type={o.notice?.type === 'TRANSFERRED' ? 'primary' : 'default'} disabled={o.waiting || !o.count} title={o.waiting ? 'Còn món chưa nấu xong' : !o.count ? 'Chưa có món' : undefined} onClick={() => onPay(o.id, o.notice?.type === 'TRANSFERRED' ? 'BANK_TRANSFER' : 'CASH')}>{o.notice?.type === 'TRANSFERRED' ? 'Kiểm tra CK' : 'Thanh toán'}</Button> },
       ]} />
     </>
   )
@@ -255,8 +258,8 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
   const areas = byId(useCol('areas').data)
   const items = byId(useCol('items').data)
   const [voucherId, setVoucherId] = useState()
-  const [method, setMethod] = useState(initialMethod)
-  const [phone, setPhone] = useState('')
+  const [method, setMethod] = useState(initialMethod || 'CASH')
+  const [contact, setContact] = useState('')
   const vnpayOn = useApiQuery({ queryKey: ['vnpay-status'], queryFn: api.vnpayStatus, staleTime: 5 * 60_000 }).data?.enabled
   const o = orders.find((x) => x.id === orderId)
   const { data: customer } = useCustomerRow(o?.customerId)
@@ -266,24 +269,26 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
   const voucher = vouchers.find((v) => v.id === voucherId)
   const b = calcBill({ lines: ol, area, voucher })
   const subtotal = b.subtotal
-  const phoneOk = !phone.trim() || /^0\d{9}$/.test(phone.trim())
+  const trimmedContact = contact.trim()
+  const contactIsEmail = trimmedContact.includes('@')
+  const contactOk = !trimmedContact || (contactIsEmail ? isEmail(trimmedContact) : isPhone(trimmedContact))
   // Chuyển khoản, VNPay không dùng voucher: số tiền trên mã QR phải khớp số tiền máy chủ tính
   const vnpay = method === 'VNPAY'
   const transfer = method === 'BANK_TRANSFER' || vnpay
 
   return (
     <Modal open title={`Thanh toán ${tables[o.tableId] ? `bàn ${tables[o.tableId].code}` : 'đơn mang đi'}`} okText={transfer ? 'Đã nhận tiền, đóng bàn' : `Đã thu ${money(b.total)}, đóng bàn`} cancelText="Đóng" width={560}
-      onCancel={onClose} confirmLoading={run.pending} okButtonProps={{ disabled: o.status !== 'OPEN' || !phoneOk, style: vnpay ? { display: 'none' } : undefined }}
-      onOk={() => run(() => api.payBill(orderId, { voucherId: transfer ? null : voucherId, method, customerPhone: customer ? null : phone.trim() }), 'Đã thanh toán, hóa đơn đã tạo').then(onPaid, () => {})}>
+      onCancel={onClose} confirmLoading={run.pending} okButtonProps={{ disabled: o.status !== 'OPEN' || !contactOk, style: vnpay ? { display: 'none' } : undefined }}
+      onOk={() => run(() => api.payBill(orderId, { voucherId: transfer ? null : voucherId, method, customerEmail: customer || !contactIsEmail ? null : trimmedContact, customerPhone: customer || contactIsEmail ? null : trimmedContact }), 'Đã thanh toán, hóa đơn đã tạo').then(onPaid, () => {})}>
       <Table size="small" rowKey="id" pagination={false} dataSource={ol} columns={[
         { title: 'Món', render: (_, l) => items[l.itemId]?.name },
         { title: 'SL', dataIndex: 'qty', className: 'num' },
         { title: 'Thành tiền', className: 'num', render: (_, l) => money(l.qty * l.unitPrice) },
       ]} />
       {customer
-        ? <p style={{ marginTop: 12 }}>Khách: <b>{customer.fullName}</b></p>
-        : <Input style={{ marginTop: 12 }} value={phone} onChange={(e) => setPhone(e.target.value)} status={phoneOk ? undefined : 'error'} inputMode="tel"
-          placeholder="SĐT khách có tài khoản để lưu lịch sử ăn (không bắt buộc)" />}
+        ? <p style={{ marginTop: 12 }}>Khách: <b>{customer.fullName}</b>{customer.email ? ` · ${customer.email}` : ''}</p>
+        : <Input style={{ marginTop: 12 }} value={contact} onChange={(e) => setContact(e.target.value)} status={contactOk ? undefined : 'error'}
+          placeholder="Email hoặc SĐT khách có tài khoản để lưu lịch sử ăn (không bắt buộc)" />}
       {can('bill:discount') && !transfer && (
         <div style={{ marginTop: 12 }}>
           <Select allowClear placeholder="Voucher" style={{ width: '100%' }} value={voucherId} onChange={setVoucherId} options={vouchers.filter((v) => v.isActive).map((v) => {
@@ -293,10 +298,23 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
         </div>
       )}
       <Breakdown b={b} />
-      <Radio.Group value={method} onChange={(e) => setMethod(e.target.value)} optionType="button" buttonStyle="solid" options={toOptions({ ...PAY_METHOD, ...(vnpayOn && { VNPAY: 'QR VNPay (tự đóng bàn)' }) }).filter((x) => vnpayOn || x.value !== 'VNPAY')} style={{ marginTop: 12 }} />
+      <Radio.Group
+        block
+        value={method}
+        onChange={(e) => setMethod(e.target.value)}
+        optionType="button"
+        buttonStyle="solid"
+        options={[
+          { value: 'CASH', label: 'Tiền mặt' },
+          { value: 'BANK_TRANSFER', label: 'Chuyển khoản QR' },
+          { value: 'CARD', label: 'Thẻ' },
+          ...(vnpayOn ? [{ value: 'VNPAY', label: 'VNPay (tự động)' }] : []),
+        ]}
+        style={{ marginTop: 12 }}
+      />
       {method === 'CASH' && <CashChange total={b.total} />}
-      {method === 'BANK_TRANSFER' && <TransferQr orderId={orderId} lineCount={lines.length} onDone={onClose} />}
-      {vnpay && <VnpayQr orderId={orderId} lineCount={ol.length} onPaid={onClose} />}
+      {method === 'BANK_TRANSFER' && <TransferQr orderId={orderId} amountKey={b.total} onDone={onClose} />}
+      {vnpay && <VnpayQr orderId={orderId} amountKey={b.total} onPaid={onClose} />}
     </Modal>
   )
 }
@@ -305,9 +323,10 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
  * QR VNPay: khách quét bằng điện thoại (hoặc thu ngân mở trang VNPay trên máy này) và trả trên VNPay.
  * VNPay báo thành công thì máy chủ đóng đơn, bàn trống ngay; trang này hỏi lại mỗi 3 giây để tự đóng hộp thoại.
  */
-function VnpayQr({ orderId, lineCount, onPaid }) {
-  const link = useQuery({ queryKey: ['vnpay-link', orderId, lineCount], queryFn: () => api.vnpayCreate(orderId), retry: false, staleTime: 10 * 60_000 })
-  const open = useQuery({ queryKey: ['db', 'vnpay-wait', orderId], queryFn: () => api.list('activeOrders'), refetchInterval: 3000 }).data
+function VnpayQr({ orderId, amountKey, onPaid }) {
+  const refetchInterval = useLiveInterval(5_000)
+  const link = useQuery({ queryKey: ['vnpay-link', orderId, amountKey], queryFn: () => api.vnpayCreate(orderId), retry: false, staleTime: 10 * 60_000 })
+  const open = useQuery({ queryKey: ['db', 'vnpay-wait', orderId], queryFn: () => api.list('activeOrders'), refetchInterval }).data
   const paid = open && !open.some((x) => x.id === orderId && x.status === 'OPEN')
   useEffect(() => { if (paid) { toast.success('Khách đã thanh toán VNPay, đơn đã đóng và bàn đã trống'); onPaid() } }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
   if (link.isError) return <Alert type="error" message={link.error.message} style={{ marginTop: 12 }} />
@@ -316,8 +335,11 @@ function VnpayQr({ orderId, lineCount, onPaid }) {
     <div style={{ marginTop: 12, textAlign: 'center' }}>
       <QRCodeSVG value={link.data.payUrl} size={200} marginSize={2} title={`Mã QR thanh toán VNPay ${money(link.data.amount)}`} style={{ margin: '0 auto' }} />
       <p style={{ marginTop: 8 }}>Số tiền <b>{money(link.data.amount)}</b> · mã có hiệu lực 15 phút</p>
-      <Button href={link.data.payUrl} target="_blank" rel="noreferrer">Mở trang VNPay trên máy này</Button>
-      <Alert style={{ marginTop: 12 }} type="info" showIcon message="Đang chờ khách thanh toán… Thanh toán xong, đơn tự đóng và bàn tự trống, không cần bấm gì." />
+      <Space wrap style={{ justifyContent: 'center' }}>
+        <Button type="primary" icon={<ExternalLink size={15} />} href={link.data.payUrl} target="_blank" rel="noreferrer">Mở trang VNPay</Button>
+        <Button icon={<Copy size={15} />} onClick={() => copyText(link.data.payUrl, 'link thanh toán VNPay')}>Sao chép link</Button>
+      </Space>
+      <Alert style={{ marginTop: 12 }} type="info" showIcon message="Đang chờ khách thanh toán qua VNPay… Xong là đơn tự đóng và bàn tự trống qua WebSocket, không cần bấm xác nhận." />
     </div>
   )
 }
@@ -337,17 +359,21 @@ function CashChange({ total }) {
 }
 
 /** Chuyển khoản: mã VietQR vào tài khoản nhà hàng theo số tiền máy chủ tính; thu ngân thấy tiền vào thì bấm "Đã nhận tiền". */
-function TransferQr({ orderId, lineCount, onDone }) {
+function TransferQr({ orderId, amountKey, onDone }) {
   const run = useRun()
-  const qr = useQuery({ queryKey: ['db', 'payment-qr', orderId, lineCount], queryFn: () => api.paymentQr(orderId), retry: false })
+  const qr = useQuery({ queryKey: ['db', 'payment-qr', orderId, amountKey], queryFn: () => api.paymentQr(orderId), retry: false })
   if (qr.isError) return <Alert type="error" message={qr.error.message} style={{ marginTop: 12 }} />
   if (!qr.data) return <p className="muted" style={{ marginTop: 12 }}>Đang tạo mã…</p>
   const p = qr.data
   return (
     <div style={{ marginTop: 12, textAlign: 'center' }}>
       <img src={p.qrUrl} alt={`Mã VietQR ${money(p.amount)}, nội dung ${p.content}`} style={{ width: 220, maxWidth: '100%' }} />
-      <p>{p.bankId} · {p.bankAccount} · {p.accountName}<br />Số tiền <b>{money(p.amount)}</b> · nội dung <b>{p.content}</b></p>
-      <Alert type="warning" showIcon message={<>Mở app ngân hàng của nhà hàng, thấy khoản <b>{money(p.amount)}</b> nội dung <b>{p.content}</b> rồi mới bấm <b>Đã nhận tiền, đóng đơn</b>.</>} />
+      <p style={{ marginTop: 8 }}>{p.bankId} · {p.bankAccount} · {p.accountName}<br />Số tiền <b>{money(p.amount)}</b> · nội dung <b>{p.content}</b></p>
+      <Space wrap style={{ justifyContent: 'center', marginBottom: 10 }}>
+        <Button size="small" icon={<Copy size={14} />} onClick={() => copyText(p.bankAccount, 'số tài khoản')}>Chép STK</Button>
+        <Button size="small" icon={<Copy size={14} />} onClick={() => copyText(p.content, `nội dung ${p.content}`)}>Chép {p.content}</Button>
+      </Space>
+      <Alert type="warning" showIcon message={<>Kiểm tra app ngân hàng thấy khoản <b>{money(p.amount)}</b> nội dung <b>{p.content}</b> rồi bấm <b>Đã nhận tiền, đóng bàn</b> ở dưới.</>} />
       {p.simulate && (
         <Button style={{ marginTop: 8 }} loading={run.pending} onClick={() => run(() => api.simulateTransfer(orderId), 'Ngân hàng (giả lập) đã báo nhận tiền').then(onDone, () => {})}>
           Demo: giả lập ngân hàng báo đã nhận tiền

@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react'
 import { Row, Rows } from '@/components/common/Rows'
 import { useState } from 'react'
 import { api } from '@/services/api'
+import { useLiveInterval } from '@/services/realtime'
 import { byId, useApiQuery, useCol, useRun, useSchedules } from '@/hooks/useApi'
 import { useStaff } from '@/stores/authStore'
 import { PageHeader, StatusTag, Toolbar } from '@/components/common/ui'
@@ -21,7 +22,8 @@ export default function ServicePage() {
   const [guests, setGuests] = useState({}) // số khách nhân viên đếm khi xác nhận vào bàn, theo id yêu cầu
   const { user, can } = useStaff()
   const run = useRun()
-  const reqsQ = useCol('serviceRequests', { refetchInterval: 3000, refetchOnWindowFocus: true, refetchIntervalInBackground: true })
+  const liveInterval = useLiveInterval(15_000)
+  const reqsQ = useCol('serviceRequests', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
   const reqs = reqsQ.data
   const schedules = useSchedules(dayjs(), dayjs())
   const { data: floors } = useCol('floors')
@@ -36,17 +38,15 @@ export default function ServicePage() {
     queryKey: ['db', 'joinRequests'],
     queryFn: api.joinRequests,
     enabled: canJoin,
-    refetchInterval: 2000,
+    refetchInterval: liveInterval,
     refetchOnWindowFocus: true,
-    refetchIntervalInBackground: true,
   })
   const joinHistoryQ = useApiQuery({
     queryKey: ['db', 'joinHistory'],
     queryFn: api.joinHistory,
     enabled: canJoin,
-    refetchInterval: 5000,
+    refetchInterval: liveInterval,
     refetchOnWindowFocus: true,
-    refetchIntervalInBackground: true,
   })
   const joins = joinsQ.data ?? []
   const joinHistory = joinHistoryQ.data ?? []

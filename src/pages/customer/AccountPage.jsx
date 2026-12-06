@@ -5,10 +5,11 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import PasswordInput from '@/components/common/PasswordInput'
 import { confirmRule, passwordRule } from '@/utils/password'
 import { api } from '@/services/api'
+import { useLiveInterval } from '@/services/realtime'
 import { byId, useCol, usePaged, useRun } from '@/hooks/useApi'
 import { useCustomer } from '@/stores/authStore'
 import { LoadMore, StatusTag } from '@/components/common/ui'
-import { RES_STATUS } from '@/constants'
+import { ITEM_STATUS, RES_STATUS } from '@/constants'
 import { dayjs, fmtDateTime, money } from '@/utils/format'
 import * as R from '@/utils/rules'
 
@@ -93,20 +94,34 @@ function MyReservations() {
   )
 }
 
-/** Lịch sử ăn: mỗi trang 5 lần ăn, máy chủ gói sẵn hóa đơn, món và đánh giá của khách. */
+/** Lịch sử ăn: đơn đang phục vụ tại bàn (realtime) và các lần ăn đã thanh toán kèm hóa đơn, món, đánh giá. */
 function MyOrders() {
   const run = useRun()
   const nav = useNavigate()
-  const page = usePaged('myOrders', {}, { limit: 5, refetchInterval: 5_000, refetchOnMount: 'always', refetchOnWindowFocus: true })
+  const refetchInterval = useLiveInterval(30_000)
+  const page = usePaged('myOrders', {}, { limit: 5, refetchInterval, refetchOnMount: 'always', refetchOnWindowFocus: true })
+  const { data: activeOrders } = useCol('activeOrders', { refetchInterval })
+  const { data: activeLines } = useCol('activeLines', { refetchInterval })
+  const tables = byId(useCol('tables').data)
   const items = byId(useCol('items').data)
   const [rating, setRating] = useState(null)
-  if (!page.isLoading && !page.rows.length) {
-    return <Empty description="Chưa có lần ăn nào. Đăng nhập rồi bấm Vào bàn (nhập tên bàn) khi ăn tại quán để đơn lưu vào đây."><Button onClick={() => nav('/menu')}>Xem thực đơn</Button></Empty>
+  const openOrders = activeOrders.filter((o) => o.status === 'OPEN')
+  if (!page.isLoading && !page.rows.length && !openOrders.length) {
+    return <Empty description="Chưa có lần ăn nào. Khi đến quán, đọc email cho nhân viên khi mở bàn hoặc bấm Vào bàn (nhập tên bàn) để đơn lưu vào đây."><Button onClick={() => nav('/menu')}>Xem thực đơn</Button></Empty>
   }
   return (
     <div className="space-y-3">
+      {openOrders.map((order) => (
+        <ActiveOrderCard
+          key={order.id}
+          order={order}
+          table={tables[order.tableId]}
+          lines={activeLines.filter((l) => l.orderId === order.id && l.status !== 'CANCELLED')}
+          items={items}
+        />
+      ))}
       {page.rows.map(({ order, bill, lines, reviews }) => (
-        <OrderCard key={order.id} order={order} bill={bill} items={items} onRate={setRating}
+        <OrderCard key={order.id} order={order} bill={bill} table={tables[order.tableId]} items={items} onRate={setRating}
           lines={lines.filter((l) => l.status !== 'CANCELLED')} reviewOf={(l) => reviews.find((r) => r.itemId === l.itemId)} />
       ))}
       <LoadMore page={page} unit="lần ăn" />
@@ -118,13 +133,55 @@ function MyOrders() {
   )
 }
 
-/** Một lần ăn: ngày, số hóa đơn, tổng, link hóa đơn; đánh giá từng món (sửa được trong 7 ngày). */
-function OrderCard({ order, bill, lines, items, reviewOf, onRate }) {
+/** Phiên bàn đang mở của khách (chưa thanh toán): hiện bàn đang ngồi và món đã gọi theo thời gian thực. */
+function ActiveOrderCard({ order, table, lines, items }) {
+  const subtotal = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0)
+  return (
+    <article className={`${card} border-brand-300 bg-brand-50/40`}>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-100 pb-3">
+        <div>
+          <p className="flex items-center gap-2 font-semibold text-ink">
+            <CalendarDays size={16} aria-hidden="true" />
+            {table ? `Bàn ${table.code}` : 'Mang đi'} · {order.guestCount} khách
+            <Tag color="orange">Đang phục vụ</Tag>
+          </p>
+          <p className="text-s5 text-ink-soft">Mở bàn lúc {fmtDateTime(order.openedAt)}</p>
+        </div>
+        <div className="text-right">
+          <span className="block text-s6 text-ink-soft">Tạm tính</span>
+          <b className="text-s2 text-brand-800 tabular-nums">{money(subtotal)}</b>
+        </div>
+      </header>
+      {lines.length ? (
+        <ul className="mt-2 list-none divide-y divide-brand-100/70 p-0">
+          {lines.map((l) => (
+            <li key={l.id} className="flex items-center justify-between gap-3 py-2 text-s4">
+              <span className="min-w-0 truncate"><span className="text-ink-soft tabular-nums">{l.qty} ×</span> {items[l.itemId]?.name}</span>
+              <span className="flex shrink-0 items-center gap-2">
+                <StatusTag map={ITEM_STATUS} value={l.status} />
+                <span className="tabular-nums text-ink-soft">{money(l.qty * l.unitPrice)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-s5 text-ink-soft">Bàn đã mở, chưa có món được gọi.</p>
+      )}
+    </article>
+  )
+}
+
+/** Một lần ăn: ngày, bàn, số hóa đơn, tổng, link hóa đơn; đánh giá từng món (sửa được trong 7 ngày). */
+function OrderCard({ order, bill, table, lines, items, reviewOf, onRate }) {
   return (
     <article className={card}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-100 pb-3">
         <div>
-          <p className="flex items-center gap-2 font-semibold text-ink"><CalendarDays size={16} aria-hidden="true" />{fmtDateTime(order.openedAt)}</p>
+          <p className="flex items-center gap-2 font-semibold text-ink">
+            <CalendarDays size={16} aria-hidden="true" />
+            {fmtDateTime(order.openedAt)}
+            <span className="text-s5 font-medium text-brand-800">· {table ? `Bàn ${table.code}` : 'Mang đi'}</span>
+          </p>
           <p className="text-s5 text-ink-soft">Hóa đơn {bill.billNo}{bill.status === 'VOID' && <Tag color="red" style={{ marginLeft: 8 }}>Đã hủy</Tag>}</p>
         </div>
         <div className="flex items-center gap-3">

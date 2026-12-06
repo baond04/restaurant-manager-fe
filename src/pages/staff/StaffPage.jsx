@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { byId, useApiQuery, useCol, useRun, useSchedules } from '@/hooks/useApi'
 import { api } from '@/services/api'
+import { useLiveInterval } from '@/services/realtime'
 import { useStaff } from '@/stores/authStore'
 import FormModal, { useCrud } from '@/components/common/FormModal'
 import { PageHeader, RowActions, StatusTag, Toolbar } from '@/components/common/ui'
@@ -20,10 +21,11 @@ const fmtHours = (mins) => {
 
 export default function StaffPage() {
   const { can } = useStaff()
+  const refetchInterval = useLiveInterval(30_000)
   const { data: reqs = [] } = useApiQuery({
     queryKey: ['db', 'scheduleRequests', 'all'],
     queryFn: () => api.scheduleRequests(),
-    refetchInterval: 10_000,
+    refetchInterval,
   })
   const pendingCount = reqs.filter((r) => r.status === 'PENDING').length
 

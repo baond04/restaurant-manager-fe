@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Armchair, Plus, ReceiptText, UtensilsCrossed, Wallet, X } from 'lucide-react'
+import { useLiveInterval } from '@/services/realtime'
+import { Armchair, CreditCard, Plus, QrCode, ReceiptText, UtensilsCrossed, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -48,7 +49,8 @@ function Joined({ session, onLeave }) {
   const ordersQ = useCol('activeOrders')
   const { data: lines } = useCol('activeLines')
   const { data: reqs } = useCol('serviceRequests')
-  const bills = useApiQuery({ queryKey: ['db', 'bills', 'table', session.token], queryFn: () => api.page('bills'), refetchInterval: 10_000 }).data?.items ?? []
+  const billsInterval = useLiveInterval(15_000)
+  const bills = useApiQuery({ queryKey: ['db', 'bills', 'table', session.token], queryFn: () => api.page('bills'), refetchInterval: billsInterval }).data?.items ?? []
   const items = byId(useCol('items').data)
   const table = useCol('tables').data.find((t) => t.id === session.tableId)
   const area = useCol('areas').data.find((a) => a.id === table?.areaId)
@@ -138,17 +140,24 @@ function Joined({ session, onLeave }) {
             <div className="rounded-site bg-brand-50 p-5">
               <h2 className="text-s2 font-bold text-ink">Thanh toán</h2>
               <div className="mt-2 flex items-baseline justify-between"><span className="text-s4 text-ink-soft">Tạm tính</span><Money value={total} className="text-d4 font-extrabold text-brand-800" /></div>
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <Button variant={billAsked ? 'secondary' : 'outline'} disabled={billAsked} loading={run.pending} onClick={() => ask('REQUEST_BILL', 'Đã báo thu ngân')}><ReceiptText size={17} aria-hidden="true" />{billAsked ? 'Đã gọi thu ngân' : 'Gọi thu ngân'}</Button>
-                <Button disabled={!live.length} onClick={() => setPaying((p) => !p)} aria-expanded={paying}><Wallet size={17} aria-hidden="true" />Chuyển khoản</Button>
+              <div className={vnpayOn ? 'mt-4 grid grid-cols-2 gap-2' : 'mt-4'}>
+                <Button variant={paying ? 'primary' : 'outline'} className={vnpayOn ? 'w-full px-3' : 'w-full'} disabled={!live.length} onClick={() => setPaying((p) => !p)} aria-expanded={paying}>
+                  <QrCode size={16} aria-hidden="true" />{transferSaid ? 'Đã báo CK' : 'Chuyển khoản QR'}
+                </Button>
+                {vnpayOn && (
+                  <Button variant={paying ? 'outline' : 'primary'} className="w-full px-3" disabled={!live.length || redirecting} loading={redirecting}
+                    onClick={() => { setRedirecting(true); api.vnpayCreate(order.id).then((r) => { window.location.href = r.payUrl }, (e) => { setRedirecting(false); toast.error(e.message) }) }}>
+                    <CreditCard size={16} aria-hidden="true" />VNPay (tự động)
+                  </Button>
+                )}
               </div>
               {vnpayOn && (
-                <Button variant="outline" className="mt-2 w-full" disabled={!live.length || redirecting} loading={redirecting}
-                  onClick={() => { setRedirecting(true); api.vnpayCreate(order.id).then((r) => { window.location.href = r.payUrl }, (e) => { setRedirecting(false); toast.error(e.message) }) }}>
-                  Thanh toán VNPay (thẻ, ví, app ngân hàng)
-                </Button>
+                <p className="mt-2 text-s6 text-ink-soft">VNPay tự xác nhận và đóng bàn; Chuyển khoản QR cần thu ngân kiểm tra giao dịch.</p>
               )}
-              {paying && <PayByQr orderId={order.id} pending={run.pending} notified={transferSaid} onNotify={() => ask('TRANSFERRED', 'Đã báo thu ngân kiểm tra tiền chuyển khoản')} />}
+              <Button variant={billAsked ? 'secondary' : 'outline'} className="mt-2 w-full" disabled={billAsked} loading={run.pending} onClick={() => ask('REQUEST_BILL', 'Đã báo thu ngân')}>
+                <ReceiptText size={16} aria-hidden="true" />{billAsked ? 'Đã gọi thu ngân, vui lòng chờ' : 'Gọi thu ngân (tiền mặt / thẻ)'}
+              </Button>
+              {paying && <PayByQr orderId={order.id} amountKey={total} pending={run.pending} notified={transferSaid} onNotify={() => ask('TRANSFERRED', 'Đã báo thu ngân kiểm tra tiền chuyển khoản')} />}
             </div>
           </aside>
         </div>

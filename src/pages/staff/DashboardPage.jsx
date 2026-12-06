@@ -2,13 +2,15 @@ import { Row, Rows } from '@/components/common/Rows'
 import { Link } from 'react-router'
 import { byId, useApiQuery, useCol, useTodayReservations } from '@/hooks/useApi'
 import { api } from '@/services/api'
+import { useLiveInterval } from '@/services/realtime'
 import ChartCard from '@/components/common/ChartCard'
 import { PageHeader, Stat } from '@/components/common/ui'
 import { dayjs, fmtTime, money } from '@/utils/format'
 
 export default function DashboardPage() {
   // Doanh thu và số món tính ở máy chủ; bàn, nguyên liệu là bảng nhỏ nên vẫn tải hết
-  const d = useApiQuery({ queryKey: ['db', 'dashboard'], queryFn: api.dashboard, refetchInterval: 30_000 }).data
+  const refetchInterval = useLiveInterval(30_000)
+  const d = useApiQuery({ queryKey: ['db', 'dashboard'], queryFn: api.dashboard, refetchInterval }).data
   const { data: tables } = useCol('tables')
   const res = useTodayReservations()
   const { data: ings } = useCol('ingredients')

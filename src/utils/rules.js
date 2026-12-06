@@ -21,6 +21,9 @@ export const email = (required = true) => [
   { max: 120, message: 'Email tối đa 120 ký tự' },
 ]
 
+export const isPhone = (v) => /^0\d{9}$/.test(String(v ?? '').trim())
+export const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v ?? '').trim())
+
 /** Số trong khoảng [min, max]; required mặc định có. */
 export const num = (label, min, max, required = true) => [
   ...(required ? [{ required: true, message: `Nhập ${label.toLowerCase()}` }] : []),

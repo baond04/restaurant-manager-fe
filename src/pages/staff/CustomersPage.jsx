@@ -8,8 +8,10 @@ import { api } from '@/services/api'
 import { useStaff } from '@/stores/authStore'
 import { useCrud } from '@/components/common/FormModal'
 import { LoadMore, PageHeader, RowActions, StatusTag, Toolbar } from '@/components/common/ui'
-import { ACCOUNT_STATUS, toOptions } from '@/constants'
+import { ACCOUNT_STATUS, RES_STATUS, toOptions } from '@/constants'
 import { fmtDate, fmtDateTime, money } from '@/utils/format'
+
+const ORDER_STATUS = { OPEN: ['Đang phục vụ', 'blue'], COMPLETED: ['Hoàn thành', 'green'], CANCELLED: ['Đã hủy', 'red'] }
 
 export default function CustomersPage() {
   const { can } = useStaff()
@@ -26,6 +28,7 @@ export default function CustomersPage() {
 
 /** Khách hàng: lọc ở máy chủ, lượt ăn và tổng chi tính bằng SQL, tải từng trang (phân trang theo con trỏ). */
 function CustomersTab() {
+  const { can } = useStaff()
   const [q, setQ] = useState('')
   const [status, setStatus] = useState()
   const [range, setRange] = useState(null)
@@ -41,6 +44,7 @@ function CustomersTab() {
       </Toolbar>
       <Table rowKey="id" loading={page.isLoading} dataSource={page.rows} scroll={{ x: 900 }} rowClassName="clickable-row" onRow={(u) => ({ onClick: () => setDetail(u) })} pagination={false} columns={[
         { title: 'Họ tên', dataIndex: 'fullName', render: (v) => <b>{v}</b> },
+        { title: 'Email', dataIndex: 'email' },
         { title: 'Điện thoại', dataIndex: 'phone' },
         { title: 'Lượt ăn', dataIndex: 'visits', className: 'num' },
         { title: 'Tổng chi', dataIndex: 'spend', className: 'num', render: money },
@@ -48,14 +52,18 @@ function CustomersTab() {
         { title: 'Tài khoản', dataIndex: 'status', render: (v) => <StatusTag map={ACCOUNT_STATUS} value={v} /> },
       ]} />
       <LoadMore page={page} unit="khách" />
-      <Drawer open={!!detail} onClose={() => setDetail(null)} title={detail?.fullName} size={480}>
+      <Drawer open={!!detail} onClose={() => setDetail(null)} title={detail?.fullName} size={520}>
         {detail && (
           <>
             <Descriptions column={1} size="small" items={[
               { label: 'Email', children: detail.email }, { label: 'Điện thoại', children: detail.phone },
               { label: 'Tổng chi', children: money(detail.spend) },
             ]} />
-            <CustomerBills customerId={detail.id} />
+            <Tabs style={{ marginTop: 12 }} destroyOnHidden items={[
+              { key: 'bills', label: 'Hóa đơn', children: <CustomerBills customerId={detail.id} /> },
+              { key: 'orders', label: 'Bàn & gọi món', children: <CustomerOrders customerId={detail.id} /> },
+              can('reservation:view') && { key: 'reservations', label: 'Đặt bàn', children: <CustomerReservations customerId={detail.id} /> },
+            ].filter(Boolean)} />
           </>
         )}
       </Drawer>
@@ -68,12 +76,46 @@ function CustomerBills({ customerId }) {
   const page = usePaged('bills', { customerId, status: 'PAID' }, { limit: 8 })
   return (
     <>
-      <Table size="small" rowKey="id" style={{ marginTop: 12 }} loading={page.isLoading} dataSource={page.rows} pagination={false} columns={[
+      <Table size="small" rowKey="id" loading={page.isLoading} dataSource={page.rows} pagination={false} columns={[
         { title: 'Ngày', dataIndex: 'paidAt', render: fmtDateTime },
         { title: 'Số hóa đơn', dataIndex: 'billNo' },
         { title: 'Tổng', dataIndex: 'total', className: 'num', render: money },
       ]} />
       <LoadMore page={page} unit="hóa đơn" />
+    </>
+  )
+}
+
+/** Lịch sử mở bàn và đơn của một khách, mới nhất trước. */
+function CustomerOrders({ customerId }) {
+  const page = usePaged('orders', { customerId }, { limit: 8 })
+  const tables = byId(useCol('tables').data)
+  return (
+    <>
+      <Table size="small" rowKey="id" loading={page.isLoading} dataSource={page.rows} pagination={false} columns={[
+        { title: 'Mở lúc', dataIndex: 'openedAt', render: fmtDateTime },
+        { title: 'Bàn', render: (_, o) => (o.tableId ? `Bàn ${tables[o.tableId]?.code ?? `#${o.tableId}`}` : 'Mang đi') },
+        { title: 'Khách', dataIndex: 'guestCount', className: 'num' },
+        { title: 'Trạng thái', dataIndex: 'status', render: (v) => <StatusTag map={ORDER_STATUS} value={v} /> },
+      ]} />
+      <LoadMore page={page} unit="đơn" />
+    </>
+  )
+}
+
+/** Lịch sử đặt bàn của một khách, mới nhất trước. */
+function CustomerReservations({ customerId }) {
+  const page = usePaged('reservations', { customerId, sort: 'desc' }, { limit: 8 })
+  const tables = byId(useCol('tables').data)
+  return (
+    <>
+      <Table size="small" rowKey="id" loading={page.isLoading} dataSource={page.rows} pagination={false} columns={[
+        { title: 'Giờ hẹn', dataIndex: 'time', render: fmtDateTime },
+        { title: 'Bàn', render: (_, r) => r.tableIds.map((id) => tables[id]?.code).filter(Boolean).join(', ') || 'Chưa gán' },
+        { title: 'Khách', dataIndex: 'guestCount', className: 'num' },
+        { title: 'Trạng thái', dataIndex: 'status', render: (v) => <StatusTag map={RES_STATUS} value={v} /> },
+      ]} />
+      <LoadMore page={page} unit="lượt đặt" />
     </>
   )
 }

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { PageHeader } from '@/components/common/ui'
 import { EmptyState } from '@/components/data/EmptyState'
 import { api } from '@/services/api'
+import { useLiveInterval } from '@/services/realtime'
 import { useApiQuery, useCol, useRun } from '@/hooks/useApi'
 import { useStaff } from '@/stores/authStore'
 import { duration, minutesSince } from '@/utils/format'
@@ -16,12 +17,13 @@ const COLUMNS = [
 
 /**
  * Màn hình bếp (KDS): món của các bàn đang mở theo trạng thái, cũ nhất trước. Thẻ đỏ khi chờ quá thời gian chuẩn bị của món.
- * shortcut: hỏi lại máy chủ 5 giây/lần thay cho WebSocket; nhiều bếp, nhiều màn hình thì chuyển sang STOMP.
+ * Cập nhật tức thời qua STOMP WebSocket; chỉ hỏi lại mỗi 15 giây làm dự phòng khi mất kết nối socket.
  */
 export default function KitchenPage() {
   const { can } = useStaff()
   const run = useRun()
-  const q = useApiQuery({ queryKey: ['db', 'kitchen'], queryFn: api.kitchenLines, refetchInterval: 5000 })
+  const refetchInterval = useLiveInterval(15_000)
+  const q = useApiQuery({ queryKey: ['db', 'kitchen'], queryFn: api.kitchenLines, refetchInterval })
   const { data: items } = useCol('items')
   const [soldOut, setSoldOut] = useState()
   const lines = q.data ?? []

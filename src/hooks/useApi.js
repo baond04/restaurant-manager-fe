@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { toast } from 'sonner'
 import { api } from '@/services/api'
 import { onTablePage } from '@/services/httpClient'
+import { useLiveInterval } from '@/services/realtime'
 import { useAuth } from '@/stores/authStore'
 import { useTable } from '@/stores/tableStore'
 import { dayjs } from '@/utils/format'
@@ -9,14 +10,22 @@ import { dayjs } from '@/utils/format'
 /**
  * Danh sách một bảng. Trả [] khi đang tải hoặc không có quyền đọc, để trang không phải kiểm tra undefined.
  * Khóa truy vấn gồm người dùng: đổi tài khoản thì không dùng lại dữ liệu của người trước.
- * shortcut: làm mới 10 giây/lần thay cho WebSocket (yêu cầu tại bàn, món mới hiện chậm tối đa 10 giây); cần tức thời thì thêm STOMP.
+ * Dữ liệu được đẩy làm mới tức thời qua WebSocket STOMP; chỉ polling 30s làm dự phòng khi socket mất kết nối.
  */
-export function useCol(col, { enabled = true } = {}) {
+export function useCol(col, { enabled = true, ...queryOptions } = {}) {
   const userId = useAuth((s) => s.user?.id ?? 'guest')
   const tableToken = useTable((s) => s.session?.token)
   const who = onTablePage() && tableToken ? `table:${tableToken}` : userId
   const ready = useAuth((s) => s.ready)
-  const q = useQuery({ queryKey: ['db', col, who], queryFn: () => api.list(col), enabled: enabled && ready, refetchInterval: 10_000, retry: false })
+  const fallbackPoll = useLiveInterval(30_000)
+  const q = useQuery({
+    queryKey: ['db', col, who],
+    queryFn: () => api.list(col),
+    refetchInterval: fallbackPoll,
+    retry: false,
+    ...queryOptions,
+    enabled: enabled && ready,
+  })
   return { ...q, data: q.data ?? [], isLoading: q.isLoading || !ready }
 }
 
@@ -55,8 +64,9 @@ export function usePaged(col, params = {}, { limit = 20, enabled = true, ...quer
 /** Lượt đặt hôm nay, sắp tới trước (một ngày không quá 100 lượt nên lấy một trang). */
 export function useTodayReservations({ enabled = true } = {}) {
   const from = dayjs().startOf('day')
+  const refetchInterval = useLiveInterval(30_000)
   const q = useApiQuery({
-    queryKey: ['db', 'reservations', 'today', from.format('YYYY-MM-DD')], enabled, refetchInterval: 10_000, retry: false,
+    queryKey: ['db', 'reservations', 'today', from.format('YYYY-MM-DD')], enabled, refetchInterval, retry: false,
     queryFn: () => api.page('reservations', { from, to: from.add(1, 'day'), sort: 'asc', limit: 100 }),
   })
   return q.data?.items ?? []
@@ -72,17 +82,18 @@ export function useDayReservations(date, { canViewReservations = false, enabled 
   const dayKey = d.format('YYYY-MM-DD')
   const from = d.startOf('day').subtract(3, 'hour')
   const to = d.endOf('day').add(3, 'hour')
+  const refetchInterval = useLiveInterval(30_000)
   const staffQuery = useApiQuery({
     queryKey: ['db', 'reservations', 'day', dayKey],
     enabled: enabled && canViewReservations,
-    refetchInterval: 10_000,
+    refetchInterval,
     retry: false,
     queryFn: () => api.page('reservations', { from, to, sort: 'asc', limit: 100 }),
   })
   const availQuery = useApiQuery({
     queryKey: ['db', 'reservations', 'availability', dayKey],
     enabled: enabled && !canViewReservations,
-    refetchInterval: 10_000,
+    refetchInterval,
     retry: false,
     queryFn: () => api.availability(from.toISOString(), to.toISOString()),
   })

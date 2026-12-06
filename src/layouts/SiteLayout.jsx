@@ -8,6 +8,7 @@ import { PageLoader } from '@/components/data/EmptyState'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import ChatWidget from '@/components/chat/ChatWidget'
+import RealtimeSync from '@/components/common/RealtimeSync'
 import JoinDialog from '@/components/table/JoinDialog'
 import { signOut } from '@/services/api'
 import { useAreaSession } from '@/services/httpClient'
@@ -36,6 +37,7 @@ export default function SiteLayout() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-white font-sans text-body text-ink">
+      <RealtimeSync mode="customer" />
       <header className="sticky top-0 z-40 border-b border-brand-100 bg-white">
         <div className="mx-auto flex h-[68px] max-w-7xl items-center gap-8 px-4 sm:px-6 lg:px-8">
           <Link to="/" aria-label="Trang chủ"><Logo /></Link>
