@@ -1,9 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useLiveInterval } from '@/services/realtime'
-import { Armchair, CreditCard, Plus, QrCode, ReceiptText, UtensilsCrossed, X } from 'lucide-react'
+import { Armchair, CreditCard, Plus, UtensilsCrossed, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { toast } from 'sonner'
 import { DishPhoto, ItemProgress, Money } from '@/components/brand'
 import { EmptyState } from '@/components/data/EmptyState'
 import { JoinPanel } from '@/components/table/JoinPanel'
@@ -14,7 +13,7 @@ import { cartTotals, useCart } from '@/stores/cartStore'
 import { useTable } from '@/stores/tableStore'
 import { since } from '@/utils/format'
 import { CartLines, SendToKitchen } from '@/pages/customer/CartPage'
-import { PaidNotice, PayByQr } from '@/pages/table/TableParts'
+import { PaidNotice, TablePayDialog } from '@/pages/table/TableParts'
 
 /**
  * Bàn của tôi (sau khi nhân viên xác nhận vào bàn): giỏ món chờ gọi, món đã gọi và tiến độ bếp, thanh toán.
@@ -57,7 +56,6 @@ function Joined({ session, onLeave }) {
   const floor = useCol('floors').data.find((f) => f.id === area?.floorId)
   const cart = useCart((s) => s.lines)
   const [paying, setPaying] = useState(false)
-  const [redirecting, setRedirecting] = useState(false)
   const qc = useQueryClient()
   // Nút VNPay chỉ hiện khi máy chủ đã có mã VNPay (VNPAY_TMN_CODE, VNPAY_HASH_SECRET)
   const vnpayOn = useApiQuery({ queryKey: ['vnpay-status'], queryFn: api.vnpayStatus, staleTime: 5 * 60_000 }).data?.enabled
@@ -140,24 +138,29 @@ function Joined({ session, onLeave }) {
             <div className="rounded-site bg-brand-50 p-5">
               <h2 className="text-s2 font-bold text-ink">Thanh toán</h2>
               <div className="mt-2 flex items-baseline justify-between"><span className="text-s4 text-ink-soft">Tạm tính</span><Money value={total} className="text-d4 font-extrabold text-brand-800" /></div>
-              <div className={vnpayOn ? 'mt-4 grid grid-cols-2 gap-2' : 'mt-4'}>
-                <Button variant={paying ? 'primary' : 'outline'} className={vnpayOn ? 'w-full px-3' : 'w-full'} disabled={!live.length} onClick={() => setPaying((p) => !p)} aria-expanded={paying}>
-                  <QrCode size={16} aria-hidden="true" />{transferSaid ? 'Đã báo CK' : 'Chuyển khoản QR'}
-                </Button>
-                {vnpayOn && (
-                  <Button variant={paying ? 'outline' : 'primary'} className="w-full px-3" disabled={!live.length || redirecting} loading={redirecting}
-                    onClick={() => { setRedirecting(true); api.vnpayCreate(order.id).then((r) => { window.location.href = r.payUrl }, (e) => { setRedirecting(false); toast.error(e.message) }) }}>
-                    <CreditCard size={16} aria-hidden="true" />VNPay (tự động)
-                  </Button>
-                )}
-              </div>
-              {vnpayOn && (
-                <p className="mt-2 text-s6 text-ink-soft">VNPay tự xác nhận và đóng bàn; Chuyển khoản QR cần thu ngân kiểm tra giao dịch.</p>
-              )}
-              <Button variant={billAsked ? 'secondary' : 'outline'} className="mt-2 w-full" disabled={billAsked} loading={run.pending} onClick={() => ask('REQUEST_BILL', 'Đã báo thu ngân')}>
-                <ReceiptText size={16} aria-hidden="true" />{billAsked ? 'Đã gọi thu ngân, vui lòng chờ' : 'Gọi thu ngân (tiền mặt / thẻ)'}
+              <Button size="lg" className="mt-4 w-full" disabled={!live.length} onClick={() => setPaying(true)}>
+                <CreditCard size={16} aria-hidden="true" />
+                {transferSaid ? 'Thanh toán (đã báo CK)' : billAsked ? 'Thanh toán (đã gọi thu ngân)' : 'Thanh toán'}
               </Button>
-              {paying && <PayByQr orderId={order.id} amountKey={total} pending={run.pending} notified={transferSaid} onNotify={() => ask('TRANSFERRED', 'Đã báo thu ngân kiểm tra tiền chuyển khoản')} />}
+              {(billAsked || transferSaid) && (
+                <p className="mt-2 text-s6 text-ink-soft">
+                  {transferSaid ? 'Đã báo thu ngân kiểm tra chuyển khoản.' : 'Đã báo thu ngân ra bàn, vui lòng chờ.'}
+                </p>
+              )}
+              {paying && (
+                <TablePayDialog
+                  open
+                  onOpenChange={setPaying}
+                  tableCode={session.tableCode}
+                  orderId={order.id}
+                  total={total}
+                  vnpayOn={vnpayOn}
+                  pending={run.pending}
+                  billAsked={billAsked}
+                  transferSaid={transferSaid}
+                  onAsk={ask}
+                />
+              )}
             </div>
           </aside>
         </div>
