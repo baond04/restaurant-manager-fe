@@ -94,7 +94,7 @@ export default function TablePanel({
           <div key={r.id} className="flex items-center gap-3 rounded-panel bg-brand-700 p-3 text-white">
             <BellRing size={18} aria-hidden="true" />
             <span className="flex-1 text-s4 font-semibold">{REQUEST_TYPE[r.type]}<span className="ml-2 font-normal tabular-nums">{fmtTime(r.createdAt)}</span></span>
-            {r.type === 'TRANSFERRED' && o && can('bill:pay') && <Button variant="inverse" size="sm" onClick={() => nav(`/staff/bills?pay=${o.id}&method=BANK_TRANSFER`)}>Kiểm tra, thu tiền</Button>}
+            {r.type === 'REQUEST_BILL' && o && can('bill:pay') && <Button variant="inverse" size="sm" onClick={() => nav(`/staff/bills?pay=${o.id}`)}>Thanh toán</Button>}
             {can('request:handle') && <Button variant="inverse" size="sm" onClick={() => run(() => (r.status === 'OPEN' ? api.ackRequest(r.id, user.id) : api.doneRequest(r.id, user.id)), r.status === 'OPEN' ? 'Đã nhận' : 'Đã xong')}>{r.status === 'OPEN' ? 'Nhận' : 'Xong'}</Button>}
           </div>
         ))}

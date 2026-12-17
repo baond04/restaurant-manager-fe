@@ -1,8 +1,11 @@
 import { lazy } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router'
+import { PageLoader } from '@/components/data/EmptyState'
 import SiteLayout from '@/layouts/SiteLayout'
 import StaffLayout, { RequirePermission } from '@/layouts/StaffLayout'
 import { STAFF_NAV } from '@/constants/permissions'
+import { useAreaSession } from '@/services/httpClient'
+import { useStaff } from '@/stores/authStore'
 
 // Mỗi trang tải riêng: khách không phải tải code của trang quản lý (spec 4).
 const pages = {
@@ -45,6 +48,13 @@ const Invoice = lazy(() => import('@/pages/InvoicePage'))
 const Forgot = lazy(() => import('@/pages/customer/PasswordPages').then((m) => ({ default: m.ForgotPasswordPage })))
 const Reset = lazy(() => import('@/pages/customer/PasswordPages').then((m) => ({ default: m.ResetPasswordPage })))
 
+function StaffVnpayLayout() {
+  const areaReady = useAreaSession('STAFF')
+  const { user, loading } = useStaff()
+  if (loading || !areaReady) return <PageLoader className="min-h-[60dvh]" />
+  return user ? <StaffLayout /> : <SiteLayout />
+}
+
 export const router = createBrowserRouter([
   {
     path: '/', element: <SiteLayout />, children: [
@@ -67,6 +77,11 @@ export const router = createBrowserRouter([
   },
   { path: '/invoice/:token', element: <Invoice /> },
   { path: '/staff/login', element: <StaffLogin /> },
+  {
+    path: '/staff/vnpay', element: <StaffVnpayLayout />, children: [
+      { index: true, element: <VnpayReturn staff /> },
+    ],
+  },
   {
     path: '/staff', element: <StaffLayout />, children: STAFF_NAV.map((n) => {
       const Page = pages[n.path]

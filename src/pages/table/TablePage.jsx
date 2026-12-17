@@ -47,7 +47,6 @@ function Joined({ session, onLeave }) {
   const run = useRun()
   const ordersQ = useCol('activeOrders')
   const { data: lines } = useCol('activeLines')
-  const { data: reqs } = useCol('serviceRequests')
   const billsInterval = useLiveInterval(15_000)
   const bills = useApiQuery({ queryKey: ['db', 'bills', 'table', session.token], queryFn: () => api.page('bills'), refetchInterval: billsInterval }).data?.items ?? []
   const items = byId(useCol('items').data)
@@ -72,9 +71,6 @@ function Joined({ session, onLeave }) {
   const mine = lines.filter((l) => l.orderId === session.orderId)
   const live = mine.filter((l) => l.status !== 'CANCELLED')
   const total = live.reduce((s, l) => s + l.qty * l.unitPrice, 0)
-  const billAsked = reqs.some((r) => r.type === 'REQUEST_BILL' && r.status !== 'DONE')
-  const transferSaid = reqs.some((r) => r.type === 'TRANSFERRED' && r.status !== 'DONE')
-  const ask = (type, ok = 'Đã báo nhân viên') => run(() => api.createServiceRequest(type), ok).catch(() => {})
   const cartLive = cart.filter((l) => items[l.itemId])
   const cartSum = cartTotals(cart, items)
   const soldOut = cartLive.filter((l) => !items[l.itemId].isAvailable).length
@@ -139,14 +135,8 @@ function Joined({ session, onLeave }) {
               <h2 className="text-s2 font-bold text-ink">Thanh toán</h2>
               <div className="mt-2 flex items-baseline justify-between"><span className="text-s4 text-ink-soft">Tạm tính</span><Money value={total} className="text-d4 font-extrabold text-brand-800" /></div>
               <Button size="lg" className="mt-4 w-full" disabled={!live.length} onClick={() => setPaying(true)}>
-                <CreditCard size={16} aria-hidden="true" />
-                {transferSaid ? 'Thanh toán (đã báo CK)' : billAsked ? 'Thanh toán (đã gọi thu ngân)' : 'Thanh toán'}
+                <CreditCard size={16} aria-hidden="true" />Thanh toán
               </Button>
-              {(billAsked || transferSaid) && (
-                <p className="mt-2 text-s6 text-ink-soft">
-                  {transferSaid ? 'Đã báo thu ngân kiểm tra chuyển khoản.' : 'Đã báo thu ngân ra bàn, vui lòng chờ.'}
-                </p>
-              )}
               {paying && (
                 <TablePayDialog
                   open
@@ -155,10 +145,6 @@ function Joined({ session, onLeave }) {
                   orderId={order.id}
                   total={total}
                   vnpayOn={vnpayOn}
-                  pending={run.pending}
-                  billAsked={billAsked}
-                  transferSaid={transferSaid}
-                  onAsk={ask}
                 />
               )}
             </div>

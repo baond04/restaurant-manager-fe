@@ -104,7 +104,7 @@ export const api = {
   orderInfo: (orderId) => get(`/orders/${orderId}/info`),
   // VNPay: tạo link sang trang thanh toán; trang quay về gửi nguyên chuỗi ?vnp_... để máy chủ kiểm chữ ký
   vnpayStatus: () => get('/payments/vnpay/status'),
-  vnpayCreate: (orderId) => post(`/orders/${orderId}/vnpay`),
+  vnpayCreate: (orderId, source = 'table') => post(`/orders/${orderId}/vnpay?source=${encodeURIComponent(source)}`),
   vnpayReturn: (search) => get(`/payments/vnpay/return${search}`),
   simulateTransfer: (orderId) => post(`/orders/${orderId}/simulate-transfer`),
   invoice: (billId) => get(`/bills/${billId}/invoice`),

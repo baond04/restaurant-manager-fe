@@ -160,7 +160,7 @@ export default function StaffLayout() {
   const visible = STAFF_NAV.filter((n) => canSee(n, perms))
   const current = pathname.split('/')[2] || ''
   if (!current && visible[0]) return <Navigate to={`/staff/${visible[0].path}`} replace />
-  const page = STAFF_NAV.find((n) => n.path === current)
+  const page = STAFF_NAV.find((n) => n.path === current) ?? (current === 'vnpay' ? { group: 'Vận hành', label: 'Thanh toán VNPay' } : null)
   const today = dayjs().format('YYYY-MM-DD')
   const shift = shifts.find((s) => s.id === schedules.find((x) => x.employeeId === user.id && x.date === today)?.shiftId)
   const groups = [
