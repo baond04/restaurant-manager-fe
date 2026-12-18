@@ -75,7 +75,7 @@ function Sidebar({ visible, counts, user, onNavigate }) {
   )
 }
 
-function Bell_({ canHandle, canBills, tables }) {
+function Bell_({ canHandle }) {
   const refetchInterval = useLiveInterval(10_000)
   const joins = useApiQuery({
     queryKey: ['db', 'joinRequests'],
@@ -84,17 +84,9 @@ function Bell_({ canHandle, canBills, tables }) {
     refetchInterval,
     refetchOnWindowFocus: true,
   }).data ?? []
-  const reqs = useCol('serviceRequests', { enabled: canBills, refetchInterval }).data
-  const orders = useCol('activeOrders', { enabled: canBills, refetchInterval }).data
-  const openOrderIds = new Set(orders.filter((o) => o.status === 'OPEN').map((o) => o.id))
-  const payReqs = canBills
-    ? reqs.filter((r) => ['TRANSFERRED', 'REQUEST_BILL'].includes(r.type) && r.status !== 'DONE' && openOrderIds.has(r.orderId))
-      .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
-    : []
   const open = canHandle ? [...joins].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : []
-  const total = open.length + payReqs.length
-  const tableCode = (id) => tables.find((t) => t.id === id)?.code ?? `#${id}`
-  if (!canHandle && !canBills) return null
+  const total = open.length
+  if (!canHandle) return null
   return (
     <Popover>
       <PopoverTrigger aria-label={`Thông báo, ${total} yêu cầu mới`} className="relative flex size-10 cursor-pointer items-center justify-center rounded-full text-brand-800 transition hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-700">
@@ -103,20 +95,7 @@ function Bell_({ canHandle, canBills, tables }) {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">
         {total === 0 && <p className="px-4 py-6 text-center text-s4 text-ink-soft">Không có thông báo mới</p>}
-        {payReqs.length > 0 && (
-          <>
-            <p className="border-b border-brand-100 px-4 py-3 text-s4 font-bold text-ink">Khách báo thanh toán</p>
-            <div className="max-h-56 overflow-y-auto">
-              {payReqs.map((r) => (
-                <Link key={`pay-${r.id}`} to={`/staff/bills?pay=${r.orderId}${r.type === 'TRANSFERRED' ? '&method=BANK_TRANSFER' : ''}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-s4 no-underline transition hover:bg-brand-50">
-                  <span className="text-ink"><b className="font-semibold">Bàn {tableCode(r.tableId)}</b> · {r.type === 'TRANSFERRED' ? 'Đã chuyển khoản' : 'Gọi thu ngân'}</span>
-                  <span className="text-s5 text-ink-soft tabular-nums">{fmtTime(r.createdAt)}</span>
-                </Link>
-              ))}
-            </div>
-          </>
-        )}
-        {canHandle && (open.length > 0 || payReqs.length === 0) && (
+        {canHandle && (
           <>
             <p className="border-y border-brand-100 px-4 py-3 text-s4 font-bold text-ink first:border-t-0">Khách chờ vào bàn</p>
             {open.length === 0 ? <p className="px-4 py-4 text-center text-s4 text-ink-soft">Không có khách chờ</p> : (
@@ -190,8 +169,8 @@ export default function StaffLayout() {
             <button type="button" onClick={() => setSearch(true)} className="flex h-9 cursor-pointer items-center gap-2 rounded-control border border-brand-200 px-3 text-s5 text-ink-soft transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-700">
               <Search size={15} className="text-brand-700" aria-hidden="true" /><span className="hidden sm:inline">Tìm nhanh</span><kbd className="hidden rounded bg-brand-100 px-1.5 text-s6 font-semibold text-brand-800 sm:inline">Ctrl K</kbd>
             </button>
-            {(can('request:handle') || can('table:operate') || can('bill:pay') || can('bill:view')) && (
-              <Bell_ canHandle={can('request:handle') || can('table:operate')} canBills={can('bill:pay') || can('bill:view')} tables={tables} />
+            {(can('request:handle') || can('table:operate')) && (
+              <Bell_ canHandle={can('request:handle') || can('table:operate')} />
             )}
           </div>
         </header>
@@ -211,6 +190,6 @@ export default function StaffLayout() {
 /** Chặn route theo quyền (spec 7.3). Chỉ để ẩn giao diện; backend mới là lớp bảo vệ. */
 export function RequirePermission({ any, children }) {
   const { perms } = useStaff()
-  if (!any.some((p) => perms.includes(p))) return <EmptyState icon={ShieldCheck} title="Không có quyền" className="min-h-[60dvh]">Vai trò của bạn chưa được cấp quyền vào trang này.</EmptyState>
+  if (!any.some((p) => perms.includes(p))) return <EmptyState icon={ShieldCheck} title="Không có quyền" className="min-h-[60dvh]" />
   return children
 }

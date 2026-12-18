@@ -14,7 +14,7 @@ const RULES = {
   policies: [{ max: 3000, message: 'Tối đa 3000 ký tự' }],
 }
 
-/** Cài đặt nhà hàng: in trên hóa đơn, dùng cho mã VietQR và hiện ở trang khách. Chỉ gửi các mục đã sửa. */
+/** Cài đặt nhà hàng: in trên hóa đơn và hiện ở trang khách. Chỉ gửi các mục đã sửa. */
 export default function SettingsPage() {
   const run = useRun()
   const [form] = Form.useForm()

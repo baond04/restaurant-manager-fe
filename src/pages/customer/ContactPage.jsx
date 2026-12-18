@@ -25,7 +25,7 @@ export default function ContactPage() {
           <h1 className="mt-1 text-d2 font-extrabold tracking-tight text-ink">{name}</h1>
           <p className="mt-4 text-s2 text-ink-soft">
             Quán cơm và lẩu Việt giữa lòng Hà Nội: món ba miền nấu mỗi ngày từ nguyên liệu tươi, không gian ấm cho bữa cơm gia đình,
-            tiệc bạn bè và tiếp khách. Đặt bàn trước trên web, đến quán chọn bàn để gọi món và thanh toán ngay trên điện thoại.
+            tiệc bạn bè và tiếp khách.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button asChild size="lg"><Link to="/booking"><CalendarDays size={18} aria-hidden="true" />Đặt bàn</Link></Button>

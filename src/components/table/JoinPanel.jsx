@@ -61,16 +61,15 @@ function JoinForm({ lines, submitLabel }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Field label="Bàn bạn đang ngồi" hint="Tên bàn in trên bàn, ví dụ A3. Gõ để tìm nhanh." error={error}>
+      <Field label="Bàn bạn đang ngồi" error={error}>
         {() => <Combobox value={tableCode} onChange={(v) => { setTableCode(v); setError('') }} options={options} placeholder={options.length ? 'Chọn bàn' : 'Hiện không còn bàn trống, vui lòng báo nhân viên'} aria-label="Bàn bạn đang ngồi" className="h-12 text-s2 font-semibold" />}
       </Field>
       {!me && (
-        <Field label="Tên của bạn (không bắt buộc)" hint="Để nhân viên gọi đúng khách. Đăng nhập để lưu lịch sử ăn.">
+        <Field label="Tên của bạn (không bắt buộc)">
           {(f) => <Input {...f} value={guestName} onChange={(e) => setGuestName(e.target.value)} maxLength={100} autoComplete="name" />}
         </Field>
       )}
       <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!tableCode}>{submitLabel}</Button>
-      <p className="text-s5 text-ink-soft">Nhân viên sẽ đến bàn để xác nhận. Sau khi xác nhận, {lines.length ? 'món trong giỏ được gửi xuống bếp và ' : ''}bạn gọi thêm món và thanh toán ngay trên web.</p>
     </form>
   )
 }
@@ -94,7 +93,7 @@ function Waiting({ request, onDone }) {
     if (s?.status === 'APPROVED' && s.token) {
       if (request.withCart) clearCart()
       setSession({ token: s.token, tableId: s.tableId, tableCode: s.tableCode, orderId: s.orderId })
-      toast.success(`Nhân viên đã xác nhận. Chào mừng bạn đến bàn ${s.tableCode}`)
+      toast.success(`Đã xác nhận bàn ${s.tableCode}`)
       onDone?.()
       nav('/ban')
     }
@@ -131,9 +130,7 @@ function Waiting({ request, onDone }) {
       </span>
       <div>
         <p className="text-s1 font-extrabold text-ink">Đang chờ xác nhận bàn {request.tableCode}</p>
-        <p className="mx-auto mt-1 max-w-sm text-s4 text-ink-soft">Nhân viên sẽ đến bàn trong ít phút. Giữ trang này mở, trang tự chuyển khi được xác nhận.</p>
       </div>
-      {request.withCart && <p className="text-s5 text-ink-soft">Món trong giỏ đi kèm yêu cầu, xác nhận xong sẽ gửi xuống bếp.</p>}
       <Button variant="ghost" loading={cancelling} onClick={cancel}>Hủy yêu cầu</Button>
     </div>
   )

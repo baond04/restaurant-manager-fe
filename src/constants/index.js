@@ -9,9 +9,9 @@ export const RES_STATUS = {
   PENDING: ['Chờ xác nhận', 'gold'], CONFIRMED: ['Đã xác nhận', 'blue'], SEATED: ['Đã nhận bàn', 'green'], COMPLETED: ['Hoàn thành', 'default'], CANCELLED: ['Đã hủy', 'red'], NO_SHOW: ['Không đến', 'volcano'],
 }
 export const BILL_STATUS = { PAID: ['Đã thanh toán', 'green'], VOID: ['Đã hủy', 'red'], OPEN: ['Chưa thanh toán', 'gold'] }
-export const PAY_METHOD = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', CARD: 'Thẻ', VNPAY: 'VNPay' }
+export const PAY_METHOD = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản (lịch sử)', CARD: 'Thẻ (lịch sử)', VNPAY: 'VNPay' }
 export const AREA_TYPE = { HALL: 'Sảnh', OUTDOOR: 'Sân thượng', VIP_ROOM: 'Phòng VIP', BAR: 'Quầy bar' }
-export const REQUEST_TYPE = { CALL_STAFF: 'Gọi nhân viên', REQUEST_BILL: 'Tính tiền', EXTRA_WATER: 'Thêm nước, đá', EXTRA_UTENSIL: 'Thêm bát đũa', OTHER: 'Khác', TRANSFERRED: 'Khách báo đã chuyển khoản' }
+export const REQUEST_TYPE = { CALL_STAFF: 'Gọi nhân viên', EXTRA_WATER: 'Thêm nước, đá', EXTRA_UTENSIL: 'Thêm bát đũa', OTHER: 'Khác' }
 export const REQUEST_STATUS = { OPEN: ['Mới', 'red'], ACKNOWLEDGED: ['Đã nhận', 'blue'], DONE: ['Xong', 'default'] }
 export const WORK_STATUS = { WORKING: ['Đang làm', 'green'], ON_LEAVE: ['Tạm nghỉ', 'gold'], QUIT: ['Đã nghỉ việc', 'default'] }
 export const ACCOUNT_STATUS = { ACTIVE: ['Hoạt động', 'green'], LOCKED: ['Đã khóa', 'red'] }

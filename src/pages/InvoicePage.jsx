@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Printer } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useParams } from 'react-router'
-import SiteFooter from '@/components/common/SiteFooter'
 import { PageLoader } from '@/components/data/EmptyState'
 import { PAY_METHOD } from '@/constants'
 import { api } from '@/services/api'
@@ -61,7 +60,6 @@ export function Invoice({ data: i }) {
         </div>
       </div>
       <button type="button" className="no-print invoice-print-btn" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> In / Lưu PDF</button>
-      <SiteFooter className="no-print mt-10" />
     </div>
   )
 }

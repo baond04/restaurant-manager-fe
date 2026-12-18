@@ -1,7 +1,6 @@
 import { Button, DatePicker, Select, Spin, Tabs } from 'antd'
-import { Download } from 'lucide-react'
 import { useState } from 'react'
-import { useApiQuery, useCol } from '@/hooks/useApi'
+import { useApiQuery, useCol, useRun } from '@/hooks/useApi'
 import { api } from '@/services/api'
 import { useStaff } from '@/stores/authStore'
 import ChartCard from '@/components/common/ChartCard'
@@ -13,16 +12,10 @@ import { dayRange } from '@/utils/range'
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '0%')
 const delta = (cur, prev) => (prev ? `${cur >= prev ? '+' : ''}${Math.round(((cur - prev) / prev) * 100)}% so với kỳ trước` : null)
 
-function downloadCsv(name, rows) {
-  const csv = '﻿' + ['Mục,Giá trị', ...rows.map((r) => `"${String(r.label).replace(/"/g, '""')}",${r.value}`)].join('\n')
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `${name}.csv` })
-  a.click()
-  URL.revokeObjectURL(a.href)
-}
-
 /** Báo cáo: mọi số liệu tính bằng SQL ở máy chủ (GET /reports/summary), trang chỉ hiển thị, không tải hóa đơn, đơn, món về để tự cộng. */
 export default function ReportsPage() {
   const { can } = useStaff()
+  const run = useRun()
   const [range, setRange] = useState([dayjs().subtract(29, 'day'), dayjs()])
   const [floorId, setFloorId] = useState()
   const [tab, setTab] = useState('revenue')
@@ -30,11 +23,12 @@ export default function ReportsPage() {
   const params = { ...dayRange(range), floorId }
   const q = useApiQuery({ queryKey: ['db', 'report', params], queryFn: () => api.reportSummary(params) })
   const d = q.data && view(q.data, range)
-  const exportRows = d && { revenue: d.revenueByDay, items: d.topItems, tables: d.ordersByArea, staff: d.byCashier, inventory: d.consumption, customers: d.newByDay, ai: d.chatByDay }[tab]
 
   return (
     <>
-      <PageHeader title="Báo cáo" extra={can('report:export') && <Button icon={<Download size={16} />} disabled={!d} onClick={() => downloadCsv(`bao-cao-${tab}-${range[0].format('YYYYMMDD')}-${range[1].format('YYYYMMDD')}`, exportRows)}>Xuất CSV</Button>} />
+      <PageHeader title="Báo cáo" extra={tab === 'ai' && can('ai:manage') && (
+        <Button type="primary" loading={run.pending} onClick={() => run(api.retrain, 'Đã huấn luyện lại mô hình gợi ý').catch(() => {})}>Huấn luyện lại mô hình</Button>
+      )} />
       <Toolbar>
         <DatePicker.RangePicker value={range} onChange={(v) => v && setRange(v)} format="DD/MM/YYYY" allowClear={false} disabledDate={(x) => x.isAfter(dayjs(), 'day')} presets={[
           { label: 'Hôm nay', value: [dayjs(), dayjs()] }, { label: '7 ngày', value: [dayjs().subtract(6, 'day'), dayjs()] }, { label: '30 ngày', value: [dayjs().subtract(29, 'day'), dayjs()] },

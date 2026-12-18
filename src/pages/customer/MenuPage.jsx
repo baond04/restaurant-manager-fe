@@ -31,7 +31,7 @@ export default function MenuPage() {
   const sections = useRef({})
 
   const activeCats = cats.filter((c) => c.isActive).sort((a, b) => a.sortOrder - b.sortOrder)
-  const veg = new Set(tags.filter((t) => t.type === 'DIET').map((t) => t.id))
+  const veg = new Set(tags.filter((t) => t.name.trim().toLowerCase() === 'chay').map((t) => t.id))
   const filterTags = [...tags].sort((a, b) => (a.type === 'INGREDIENT') - (b.type === 'INGREDIENT'))
   const sold = (id) => stats.get(id)?.sold ?? 0
   const best = new Set([...items].sort((a, b) => sold(b.id) - sold(a.id)).slice(0, 6).filter((i) => sold(i.id) > 0).map((i) => i.id))
@@ -60,7 +60,6 @@ export default function MenuPage() {
       <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div>
           <h1 className="text-d2 font-extrabold tracking-tight text-ink">Thực đơn</h1>
-          <p className="mt-1 max-w-xl text-s3 text-ink-soft">Chọn món và thêm vào giỏ. Đến quán, nhập tên bàn để gửi món xuống bếp sau khi nhân viên xác nhận.</p>
         </div>
         <div className="flex w-full gap-3 sm:w-auto">
           <div className="relative flex-1 sm:w-72 sm:flex-none">
@@ -73,7 +72,7 @@ export default function MenuPage() {
 
       <div className="mt-8 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
         <aside className="hidden lg:block">
-          <div className="sticky top-[92px] space-y-8">
+          <div className="sticky top-[92px] max-h-[calc(100dvh-108px)] space-y-6 overflow-y-auto pr-2">
             {sort === 'cat' && (
               <nav aria-label="Danh mục">
                 <p className="mb-2 text-s6 font-semibold tracking-wide text-ink-soft uppercase">Danh mục</p>

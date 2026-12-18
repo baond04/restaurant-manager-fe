@@ -1,4 +1,3 @@
-import { Clock } from 'lucide-react'
 import { atSlot, busyWindow, RESERVATION_MINUTES, SLOTS, tableConflict, tableDayReservations } from '@/utils/booking'
 import { cn } from '@/utils/cn'
 import { dayjs, fmtTime } from '@/utils/format'
@@ -44,13 +43,12 @@ export default function TableTimeline({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-2">
           <h2 className="text-s3 font-bold text-ink">{floorName} · Lịch ngày {day.format('DD/MM/YYYY')}</h2>
-          <span className="text-s5 text-ink-soft">Mỗi lượt giữ 75 phút (60p ăn + 15p dọn)</span>
+          <span className="text-s5 text-ink-soft">Mỗi lượt 75 phút</span>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-s6 text-ink-soft">
           <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded border border-brand-300 bg-white" />Trống</span>
           <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded border border-dashed border-brand-700 bg-brand-200" />Đã đặt</span>
           {isToday && <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded bg-brand-700" />Đang có khách</span>}
-          {canManageRes && <span className="inline-flex items-center gap-1 text-brand-800"><Clock size={12} aria-hidden="true" />Bấm ô trống để xếp bàn</span>}
         </div>
       </div>
 
@@ -131,7 +129,7 @@ export default function TableTimeline({
                           onClick={() => (canBookHere ? onBookSlot?.(t, tick) : onSelectTable(t.id))}
                           title={
                             canBookHere
-                              ? `Bàn ${t.code} trống lúc ${tick} — Bấm để xếp bàn`
+                              ? `Bàn ${t.code} trống lúc ${tick}`
                               : conflict
                                 ? `Bàn ${t.code} bận ${busyWindow(conflict.time)}`
                                 : `Bàn ${t.code} · ${tick}`

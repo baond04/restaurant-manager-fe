@@ -99,7 +99,7 @@ export default function ServicePage() {
                 desc={`${since(j.createdAt)} trước · ${j.lines.length ? `${j.lines.map((l) => `${l.qty} ${l.name}${l.note ? ` (${l.note})` : ''}`).join(', ')} · ${money(j.total)}` : 'Chưa chọn món'}`}
                 extra={(
                   <Space>
-                    <Popconfirm title="Từ chối yêu cầu này?" description="Khách sẽ thấy: chưa xác nhận được khách tại bàn." okText="Từ chối" cancelText="Không" onConfirm={() => run(() => api.rejectJoin(j.id), 'Đã từ chối')}>
+                    <Popconfirm title="Từ chối yêu cầu này?" okText="Từ chối" cancelText="Không" onConfirm={() => run(() => api.rejectJoin(j.id), 'Đã từ chối')}>
                       <Button>Từ chối</Button>
                     </Popconfirm>
                     {can('table:operate') && !j.tableOpen && (

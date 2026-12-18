@@ -182,7 +182,7 @@ export function buildSeed() {
       }
       const voucher = r() < 0.15 ? vouchers[pick([0, 1, 2])] : null
       const b = calcBill({ lines, area, voucher, now: openedAt.toDate() })
-      bills.push({ id: id(), orderId: o.id, voucherId: b.discount ? voucher.id : null, ...b, pointsUsed: 0, method: pick(['CASH', 'CASH', 'BANK_TRANSFER', 'CARD']), status: r() < 0.02 ? 'VOID' : 'PAID', cashierId: pick(cashiers), paidAt: o.closedAt })
+      bills.push({ id: id(), orderId: o.id, voucherId: b.discount ? voucher.id : null, ...b, pointsUsed: 0, method: pick(['CASH', 'CASH', 'VNPAY']), status: r() < 0.02 ? 'VOID' : 'PAID', cashierId: pick(cashiers), paidAt: o.closedAt })
     }
   }
 
@@ -202,7 +202,6 @@ export function buildSeed() {
       orderItems.push({ id: id(), orderId: o.id, itemId: it.id, qty: int(1, 2), unitPrice: it.price, note: j === 1 ? 'Ít hành' : '', status: 'ORDERED', source: j === 0 && k % 3 === 0 ? 'CHATBOT' : 'MENU', createdAt: now.subtract(age, 'minute').toISOString() })
     }
     if (k === 1) serviceRequests.push({ id: id(), tableId: t.id, orderId: o.id, type: 'EXTRA_WATER', status: 'OPEN', handledBy: null, createdAt: now.subtract(2, 'minute').toISOString() })
-    if (k === 6) serviceRequests.push({ id: id(), tableId: t.id, orderId: o.id, type: 'REQUEST_BILL', status: 'ACKNOWLEDGED', handledBy: 6, createdAt: now.subtract(5, 'minute').toISOString(), ackAt: now.subtract(4, 'minute').toISOString() })
     if (k === 3) serviceRequests.push({ id: id(), tableId: t.id, orderId: o.id, type: 'CALL_STAFF', status: 'OPEN', handledBy: null, createdAt: now.subtract(1, 'minute').toISOString() })
   })
   tables.find((t) => t.code === 'A7').status = 'CLEANING'

@@ -57,7 +57,7 @@ function RoleEditor({ role, crud, onDeleted }) {
   const before = STAFF_NAV.filter((n) => canSee(n, role.permissions))
   const after = STAFF_NAV.filter((n) => canSee(n, [...perms]))
 
-  if (role.fixed) return <Alert type="info" showIcon title="Quyền của khách hàng cố định trong hệ thống: đặt bàn, gọi món tại bàn, đánh giá, trò chuyện với trợ lý." />
+  if (role.fixed) return <Alert type="info" showIcon title="Vai trò khách hàng cố định." />
 
   return (
     <section>

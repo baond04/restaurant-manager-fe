@@ -3,6 +3,7 @@
 import { authKind, del, get, http, patch, post, sendWithToken } from '@/services/httpClient'
 import { useAuth } from '@/stores/authStore'
 import { useTable } from '@/stores/tableStore'
+import { resetChatForAuthChange } from '@/stores/chatSessionStorage'
 
 /** Tên tập dữ liệu ở FE -> đường dẫn REST. */
 const PATHS = {
@@ -45,7 +46,7 @@ export const api = {
 
   // Tài khoản
   login: (login, password, kind) => post('/auth/login', { login, password, kind }),
-  register: (data) => post('/auth/register', data),
+  register: (data) => post('/auth/register', data).then((r) => { resetChatForAuthChange(); return r }),
   logout: (kind) => post(`/auth/logout?kind=${kind}`),
   changePassword: (oldPassword, newPassword) => post('/auth/password', { oldPassword, newPassword }),
   forgotPassword: (email) => post('/auth/forgot', { email }),
@@ -100,13 +101,11 @@ export const api = {
   payBill: (orderId, { voucherId = null, method, customerPhone = null, customerEmail = null }) =>
     post(`/orders/${orderId}/pay`, { voucherId, method, customerPhone: customerPhone || null, customerEmail: customerEmail || null }),
   voidBill: (id, reason) => post(`/bills/${id}/void`, { reason }),
-  paymentQr: (orderId) => get(`/orders/${orderId}/payment-qr`),
   orderInfo: (orderId) => get(`/orders/${orderId}/info`),
   // VNPay: tạo link sang trang thanh toán; trang quay về gửi nguyên chuỗi ?vnp_... để máy chủ kiểm chữ ký
   vnpayStatus: () => get('/payments/vnpay/status'),
   vnpayCreate: (orderId, source = 'table') => post(`/orders/${orderId}/vnpay?source=${encodeURIComponent(source)}`),
   vnpayReturn: (search) => get(`/payments/vnpay/return${search}`),
-  simulateTransfer: (orderId) => post(`/orders/${orderId}/simulate-transfer`),
   invoice: (billId) => get(`/bills/${billId}/invoice`),
   invoiceByToken: (token) => get(`/invoices/${encodeURIComponent(token)}`),
   replyReview: (id, reply) => post(`/reviews/${id}/reply`, { reply }),
@@ -156,7 +155,9 @@ export const api = {
   // Trợ lý AI
   // trợ lý cần biết khách là ai (dị ứng trong tài khoản, gợi ý cá nhân hóa) cả khi khách đang ở trang bàn
   chat: (sessionId, message) => http('POST', '/chat', { sessionId, message }, true),
-  chatFeedback: (sessionId, value, addedToCart = false) => post(`/chat/${sessionId}/feedback`, { value, addedToCart }),
+  chatFeedback: (sessionId, value, addedToCart = false) => http('POST', `/chat/${sessionId}/feedback`, { value, addedToCart }, true),
+  myChatSessions: (cursor) => http('GET', `/me/chat-sessions${qs({ cursor })}`, undefined, true),
+  myChatMessages: (sessionId) => http('GET', `/me/chat-sessions/${encodeURIComponent(sessionId)}/messages`, undefined, true),
   aiModel: () => get('/ai/model'),
   chatMessages: (sessionId) => get(`/chat-sessions/${encodeURIComponent(sessionId)}/messages`),
   retrain: () => post('/ai/retrain'),
@@ -165,12 +166,15 @@ export const api = {
 /** Đăng nhập rồi lưu phiên; trả người dùng để trang điều hướng. */
 export async function signIn(login, password, kind) {
   const r = await api.login(login, password, kind)
+  if (kind === 'CUSTOMER') resetChatForAuthChange()
   useAuth.getState().setSession(r)
   return r.user
 }
 
 /** Thu hồi refresh token ở máy chủ (lỗi mạng vẫn xóa phiên phía trình duyệt). */
 export async function signOut() {
-  await api.logout(useAuth.getState().user?.kind ?? authKind()).catch(() => {})
+  const kind = useAuth.getState().user?.kind ?? authKind()
+  await api.logout(kind).catch(() => {})
+  if (kind === 'CUSTOMER') resetChatForAuthChange()
   useAuth.getState().clearSession()
 }

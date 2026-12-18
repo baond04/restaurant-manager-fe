@@ -1,9 +1,7 @@
-import { Alert, Badge, Button, DatePicker, Descriptions, Drawer, Input, InputNumber, Modal, Radio, Select, Space, Table, Tabs, Tag } from 'antd'
+import { Button, DatePicker, Descriptions, Drawer, Input, InputNumber, Modal, Radio, Select, Table, Tabs } from 'antd'
 import { useQuery } from '@tanstack/react-query'
-import { QRCodeSVG } from 'qrcode.react'
-import { toast } from 'sonner'
-import { Calculator, Copy, ExternalLink, Search } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Invoice } from '@/pages/InvoicePage'
 import { useSearchParams } from 'react-router'
 import { api } from '@/services/api'
@@ -15,94 +13,29 @@ import { useStaff } from '@/stores/authStore'
 import { LoadMore, PageHeader, Stat, StatusTag, Toolbar } from '@/components/common/ui'
 import { BILL_STATUS, PAY_METHOD, toOptions } from '@/constants'
 import { calcBill, voucherDiscount } from '@/utils/billing'
-import { dayjs, fmtDateTime, fmtTime, matches, money, since } from '@/utils/format'
+import { dayjs, fmtDateTime, matches, money, since } from '@/utils/format'
 import { isEmail, isPhone } from '@/utils/rules'
-import { copyText } from '@/utils/clipboard'
+import { VnpayPayment } from '@/components/common/VnpayPayment'
 
 export default function BillsPage() {
   const [params, setParams] = useSearchParams()
   const payId = params.get('pay') ? +params.get('pay') : null
   const [tab, setTab] = useState('open')
   const [printBill, setPrintBill] = useState(null)
-  const [closing, setClosing] = useState(false)
-  const { can } = useStaff()
-  const liveInterval = useLiveInterval(15_000)
-  const { data: orders } = useCol('activeOrders', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
-  const { data: reqs } = useCol('serviceRequests', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
-  const tables = byId(useCol('tables').data)
-  const openOrderIds = new Set(orders.filter((o) => o.status === 'OPEN').map((o) => o.id))
-  const payNotices = reqs.filter((r) => r.type === 'REQUEST_BILL' && r.status !== 'DONE' && openOrderIds.has(r.orderId))
-    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
-
-  // Hiện toast tức thời khi có khách vừa bấm "Gọi thu ngân" trong lúc mở trang Hóa đơn
-  const seenRef = useRef(null)
-  useEffect(() => {
-    const ids = new Set(payNotices.map((r) => r.id))
-    if (seenRef.current === null) {
-      if (reqs.length || orders.length) seenRef.current = ids
-      return
-    }
-    payNotices.forEach((r) => {
-      if (!seenRef.current.has(r.id)) {
-        const code = tables[r.tableId]?.code ?? `#${r.tableId}`
-        toast.info(`Bàn ${code} đang gọi thu ngân thanh toán`)
-      }
-    })
-    seenRef.current = ids
-  }, [payNotices, reqs.length, orders.length, tables])
-
-  const openTabLabel = payNotices.length > 0
-    ? <Space size={6}><span>Chưa thanh toán</span><Badge count={payNotices.length} size="small" /></Space>
-    : 'Chưa thanh toán'
-
   return (
     <>
-      <PageHeader title="Hóa đơn" extra={can('bill:pay') && <Button icon={<Calculator size={16} />} onClick={() => setClosing(true)}>Chốt ca</Button>} />
+      <PageHeader title="Hóa đơn" />
       <Tabs activeKey={tab} onChange={setTab} items={[
-        { key: 'open', label: openTabLabel, children: <OpenOrders payNotices={payNotices} onPay={(id, method) => setParams(method ? { pay: id, method } : { pay: id })} /> },
+        { key: 'open', label: 'Chưa thanh toán', children: <OpenOrders onPay={(id) => setParams({ pay: id })} /> },
         { key: 'paid', label: 'Lịch sử hóa đơn', children: <BillHistory /> },
       ]} />
-      {payId && <PayModal orderId={payId} initialMethod={params.get('method') ?? 'CASH'} onClose={() => setParams({})} onPaid={(b) => { setParams({}); setPrintBill(b) }} />}
+      {payId && <PayModal orderId={payId} initialMethod={params.get('method')} onClose={() => setParams({})} onPaid={(b) => { setParams({}); setPrintBill(b) }} />}
       <BillDrawer bill={printBill} onClose={() => setPrintBill(null)} />
-      {closing && <ShiftClose onClose={() => setClosing(false)} />}
     </>
   )
 }
 
-/** Chốt ca: tiền mình thu hôm nay theo phương thức (tính ở máy chủ), nhập tiền mặt đếm được để thấy chênh lệch với két. */
-function ShiftClose({ onClose }) {
-  const { user } = useStaff()
-  const [counted, setCounted] = useState(null)
-  const [opening, setOpening] = useState(0)
-  const filters = { ...dayRange([dayjs(), dayjs()]), cashierId: user.id }
-  const s = useApiQuery({ queryKey: ['db', 'billStats', 'shift', filters], queryFn: () => api.billStats(filters) }).data
-  const expected = (s?.cash ?? 0) + (opening || 0)
-  const diff = counted == null ? null : counted - expected
-  return (
-    <Modal open title={`Chốt ca ${dayjs().format('DD/MM/YYYY')} · ${user.fullName}`} onCancel={onClose} footer={<Button type="primary" onClick={onClose}>Xong</Button>} width={520}>
-      {!s ? <p className="muted">Đang tính…</p> : (
-        <>
-          <Descriptions column={1} size="small" bordered items={[
-            { label: 'Số hóa đơn đã thu', children: s.paidCount },
-            { label: 'Tiền mặt', children: <b>{money(s.cash)}</b> },
-            { label: 'VNPay', children: money(s.vnpay) },
-            { label: 'Tổng doanh thu', children: <b>{money(s.revenue)}</b> },
-            ...(s.voidCount ? [{ label: 'Hóa đơn đã hủy', children: <span className="text-bad">{s.voidCount} hóa đơn · {money(s.voidTotal)}</span> }] : []),
-          ]} />
-          <div className="grid-2" style={{ marginTop: 16 }}>
-            <label>Tiền đầu ca trong két<InputNumber min={0} step={50000} value={opening} onChange={setOpening} style={{ width: '100%', marginTop: 4 }} formatter={(v) => `${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')} parser={(v) => v.replace(/\D/g, '')} suffix="đ" /></label>
-            <label>Tiền mặt đếm được<InputNumber min={0} step={10000} value={counted} onChange={setCounted} style={{ width: '100%', marginTop: 4 }} formatter={(v) => `${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')} parser={(v) => v.replace(/\D/g, '')} suffix="đ" /></label>
-          </div>
-          <p style={{ marginTop: 12 }}>Két phải có: <b>{money(expected)}</b>
-            {diff != null && <> · {diff === 0 ? <b style={{ color: '#15803d' }}>Khớp</b> : <b className="text-bad">{diff > 0 ? 'Thừa' : 'Thiếu'} {money(Math.abs(diff))}</b>}</>}
-          </p>
-        </>
-      )}
-    </Modal>
-  )
-}
-
-function OpenOrders({ payNotices, onPay }) {
+function OpenOrders({ onPay }) {
   const { can } = useStaff()
   const liveInterval = useLiveInterval(15_000)
   const { data: orders } = useCol('activeOrders', { refetchInterval: liveInterval, refetchOnWindowFocus: true })
@@ -110,37 +43,15 @@ function OpenOrders({ payNotices, onPay }) {
   const tables = byId(useCol('tables').data)
   const [q, setQ] = useState('')
   const [sort, setSort] = useState()
-  const noticeOf = (orderId) => payNotices.find((r) => r.orderId === orderId)
   const filtered = orders.filter((o) => o.status === 'OPEN' && matches(q, tables[o.tableId]?.code ?? 'mang đi')).map((o) => {
     const ol = lines.filter((l) => l.orderId === o.id && l.status !== 'CANCELLED')
-    return { ...o, notice: noticeOf(o.id), count: ol.reduce((s, l) => s + l.qty, 0), subtotal: ol.reduce((s, l) => s + l.qty * l.unitPrice, 0), waiting: ol.some((l) => ['PENDING', 'COOKING'].includes(l.status)) }
+    return { ...o, count: ol.reduce((s, l) => s + l.qty, 0), subtotal: ol.reduce((s, l) => s + l.qty * l.unitPrice, 0) }
   })
   const data = sort
     ? [...filtered].sort((a, b) => (sort === 'sub-asc' ? a.subtotal - b.subtotal : sort === 'sub-desc' ? b.subtotal - a.subtotal : sort === 'time-asc' ? (a.openedAt ?? '').localeCompare(b.openedAt ?? '') : (b.openedAt ?? '').localeCompare(a.openedAt ?? '')))
     : filtered
   return (
     <>
-      {payNotices.length > 0 && (
-        <Alert type="warning" showIcon style={{ marginBottom: 12 }}
-          message={`Có ${payNotices.length} yêu cầu thanh toán từ khách hàng`}
-          description={
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
-              {payNotices.map((r) => {
-                const code = tables[r.tableId]?.code ?? `#${r.tableId}`
-                return (
-                  <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                    <span><b>Bàn {code}</b> · Khách gọi thu ngân tính tiền ({fmtTime(r.createdAt)})</span>
-                    {can('bill:pay') && (
-                      <Button size="small" type="primary" onClick={() => onPay(r.orderId, 'CASH')}>
-                        Thanh toán
-                      </Button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          } />
-      )}
       <Toolbar onReset={() => { setQ(''); setSort() }}>
         <Input allowClear prefix={<Search size={16} />} placeholder="Tìm bàn" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select allowClear placeholder="Sắp xếp" value={sort} onChange={setSort} options={[
@@ -152,11 +63,10 @@ function OpenOrders({ payNotices, onPay }) {
       </Toolbar>
       <Table rowKey="id" dataSource={data} pagination={false} scroll={{ x: 680 }} columns={[
         { title: 'Bàn', render: (_, o) => <b>{tables[o.tableId]?.code ?? 'Mang đi'}</b> },
-        { title: 'Thông báo', render: (_, o) => o.notice ? <Tag color="blue">Gọi thu ngân · {fmtTime(o.notice.createdAt)}</Tag> : null },
         { title: 'Vào lúc', dataIndex: 'openedAt', render: (v) => `${fmtDateTime(v)} (${since(v)})` },
         { title: 'Số món', dataIndex: 'count', className: 'num' },
         { title: 'Tạm tính', dataIndex: 'subtotal', className: 'num', render: money },
-        { title: '', render: (_, o) => can('bill:pay') && <Button type={o.notice ? 'primary' : 'default'} disabled={o.waiting || !o.count} title={o.waiting ? 'Còn món chưa nấu xong' : !o.count ? 'Chưa có món' : undefined} onClick={() => onPay(o.id, 'CASH')}>Thanh toán</Button> },
+        { title: '', render: (_, o) => can('bill:pay') && <Button disabled={!o.count} title={!o.count ? 'Chưa có món' : undefined} onClick={() => onPay(o.id)}>Thanh toán</Button> },
       ]} />
     </>
   )
@@ -183,7 +93,7 @@ function BillHistory() {
           { label: 'Hôm nay', value: [dayjs(), dayjs()] }, { label: '7 ngày', value: [dayjs().subtract(6, 'day'), dayjs()] },
           { label: 'Tháng này', value: [dayjs().startOf('month'), dayjs()] }, { label: 'Tháng trước', value: [dayjs().subtract(1, 'month').startOf('month'), dayjs().subtract(1, 'month').endOf('month')] },
         ]} />
-        <Select allowClear placeholder="Phương thức" value={method} onChange={setMethod} options={[{ value: 'CASH', label: 'Tiền mặt' }, { value: 'VNPAY', label: 'VNPay' }]} />
+        <Select allowClear placeholder="Phương thức" value={method} onChange={setMethod} options={toOptions(PAY_METHOD).filter((o) => ['CASH', 'VNPAY'].includes(o.value))} />
         <Select allowClear placeholder="Trạng thái" value={status} onChange={setStatus} options={toOptions(BILL_STATUS).filter((o) => o.value !== 'OPEN')} />
         <Select allowClear placeholder="Thu ngân" value={cashier} onChange={setCashier} showSearch={{ optionFilterProp: 'label' }} options={users.filter((u) => u.roleId).map((u) => ({ value: u.id, label: `${u.fullName}${u.position ? ` · ${u.position}` : ''}` }))} />
       </Toolbar>
@@ -191,6 +101,8 @@ function BillHistory() {
         <div className="stats">
           <Stat label="Doanh thu" value={money(stats.data.revenue)} sub={`${stats.data.paidCount} hóa đơn đã thanh toán`} />
           <Stat label="Tiền mặt" value={money(stats.data.cash)} />
+          {stats.data.transfer > 0 && <Stat label="Chuyển khoản (lịch sử)" value={money(stats.data.transfer)} /> }
+          {stats.data.card > 0 && <Stat label="Thẻ (lịch sử)" value={money(stats.data.card)} />}
           <Stat label="VNPay" value={money(stats.data.vnpay)} />
           <Stat label="Đã hủy" value={stats.data.voidCount} sub={money(stats.data.voidTotal)} />
         </div>
@@ -202,7 +114,7 @@ function BillHistory() {
           { title: 'Bàn', dataIndex: 'tableCode' },
           { title: 'Voucher', dataIndex: 'voucherCode' },
           { title: 'Phương thức', dataIndex: 'method', render: (v) => PAY_METHOD[v] },
-          { title: 'Thu ngân', render: (_, b) => b.cashierName ?? (b.method === 'VNPAY' ? 'VNPay (tự động)' : b.method === 'BANK_TRANSFER' ? 'Chuyển khoản tự động' : '') },
+          { title: 'Thu ngân', render: (_, b) => b.cashierName ?? (b.method === 'VNPAY' ? 'VNPay' : '') },
           { title: 'Tổng', dataIndex: 'total', className: 'num', render: money },
           { title: 'Trạng thái', dataIndex: 'status', render: (v) => <StatusTag map={BILL_STATUS} value={v} /> },
         ]} />
@@ -253,7 +165,8 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
   const areas = byId(useCol('areas').data)
   const items = byId(useCol('items').data)
   const [voucherId, setVoucherId] = useState()
-  const [method, setMethod] = useState(initialMethod === 'VNPAY' ? 'VNPAY' : 'CASH')
+  const [method, setMethod] = useState(['CASH', 'VNPAY'].includes(initialMethod) ? initialMethod : 'CASH')
+  const [given, setGiven] = useState(null)
   const [contact, setContact] = useState('')
   const vnpayOn = useApiQuery({ queryKey: ['vnpay-status'], queryFn: api.vnpayStatus, staleTime: 5 * 60_000 }).data?.enabled
   const o = orders.find((x) => x.id === orderId)
@@ -261,19 +174,20 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
   if (!o) return null
   const ol = lines.filter((l) => l.orderId === orderId && l.status !== 'CANCELLED')
   const area = areas[tables[o.tableId]?.areaId]
-  const voucher = vouchers.find((v) => v.id === voucherId)
+  const voucher = method === 'VNPAY' ? undefined : vouchers.find((v) => v.id === voucherId)
   const b = calcBill({ lines: ol, area, voucher })
   const subtotal = b.subtotal
   const trimmedContact = contact.trim()
   const contactIsEmail = trimmedContact.includes('@')
   const contactOk = !trimmedContact || (contactIsEmail ? isEmail(trimmedContact) : isPhone(trimmedContact))
-  // VNPay không dùng voucher: số tiền gửi sang cổng VNPay phải khớp số tiền máy chủ tính
-  const vnpay = method === 'VNPAY' && vnpayOn
+  // VNPay tính số tiền ở máy chủ, không dùng voucher.
+  const vnpay = method === 'VNPAY'
+  const cashShort = method === 'CASH' && given != null && given < b.total
 
   return (
     <Modal open title={`Thanh toán ${tables[o.tableId] ? `bàn ${tables[o.tableId].code}` : 'đơn mang đi'}`} okText={`Đã thu ${money(b.total)}, đóng bàn`} cancelText="Đóng" width={560}
-      onCancel={onClose} confirmLoading={run.pending} okButtonProps={{ disabled: o.status !== 'OPEN' || !contactOk, style: vnpay ? { display: 'none' } : undefined }}
-      onOk={() => run(() => api.payBill(orderId, { voucherId: vnpay ? null : voucherId, method: 'CASH', customerEmail: customer || !contactIsEmail ? null : trimmedContact, customerPhone: customer || contactIsEmail ? null : trimmedContact }), 'Đã thanh toán, hóa đơn đã tạo').then(onPaid, () => {})}>
+      onCancel={onClose} confirmLoading={run.pending} okButtonProps={{ disabled: o.status !== 'OPEN' || !contactOk || vnpay || cashShort, style: vnpay ? { display: 'none' } : undefined }}
+      onOk={() => run(() => api.payBill(orderId, { voucherId, method, customerEmail: customer || !contactIsEmail ? null : trimmedContact, customerPhone: customer || contactIsEmail ? null : trimmedContact }), 'Đã thanh toán').then(onPaid, () => {})}>
       <Table size="small" rowKey="id" pagination={false} dataSource={ol} columns={[
         { title: 'Món', render: (_, l) => items[l.itemId]?.name },
         { title: 'SL', dataIndex: 'qty', className: 'num' },
@@ -282,7 +196,7 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
       {customer
         ? <p style={{ marginTop: 12 }}>Khách: <b>{customer.fullName}</b>{customer.email ? ` · ${customer.email}` : ''}</p>
         : <Input style={{ marginTop: 12 }} value={contact} onChange={(e) => setContact(e.target.value)} status={contactOk ? undefined : 'error'}
-          placeholder="Email hoặc SĐT khách có tài khoản để lưu lịch sử ăn (không bắt buộc)" />}
+          placeholder="Email hoặc số điện thoại khách (không bắt buộc)" />}
       {can('bill:discount') && !vnpay && (
         <div style={{ marginTop: 12 }}>
           <Select allowClear placeholder="Voucher" style={{ width: '100%' }} value={voucherId} onChange={setVoucherId} options={vouchers.filter((v) => v.isActive).map((v) => {
@@ -294,17 +208,17 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
       <Breakdown b={b} />
       <Radio.Group
         className="pay-method-group"
-        value={vnpay ? 'VNPAY' : 'CASH'}
-        onChange={(e) => setMethod(e.target.value)}
+        value={method}
+        onChange={(e) => { setMethod(e.target.value); setGiven(null) }}
         optionType="button"
         buttonStyle="solid"
         options={[
           { value: 'CASH', label: 'Tiền mặt' },
-          ...(vnpayOn ? [{ value: 'VNPAY', label: 'VNPay (tự động)' }] : []),
+          ...(vnpayOn ? [{ value: 'VNPAY', label: 'VNPay' }] : []),
         ]}
         style={{ marginTop: 12 }}
       />
-      {!vnpay && <CashChange total={b.total} />}
+      {method === 'CASH' && <CashChange total={b.total} given={given} onChange={setGiven} />}
       {vnpay && <VnpayQr orderId={orderId} amountKey={b.total} onPaid={onClose} />}
     </Modal>
   )
@@ -316,34 +230,20 @@ function PayModal({ orderId, initialMethod, onClose, onPaid }) {
  */
 function VnpayQr({ orderId, amountKey, onPaid }) {
   const refetchInterval = useLiveInterval(5_000)
-  const link = useQuery({ queryKey: ['vnpay-link', orderId, amountKey, 'staff'], queryFn: () => api.vnpayCreate(orderId, 'staff'), retry: false, staleTime: 10 * 60_000 })
   const open = useQuery({ queryKey: ['db', 'vnpay-wait', orderId], queryFn: () => api.list('activeOrders'), refetchInterval }).data
-  const paid = open && !open.some((x) => x.id === orderId && x.status === 'OPEN')
-  useEffect(() => { if (paid) { toast.success('Khách đã thanh toán VNPay, đơn đã đóng và bàn đã trống'); onPaid() } }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (link.isError) return <Alert type="error" message={link.error.message} style={{ marginTop: 12 }} />
-  if (!link.data) return <p className="muted" style={{ marginTop: 12 }}>Đang tạo mã…</p>
-  return (
-    <div style={{ marginTop: 12, textAlign: 'center' }}>
-      <QRCodeSVG value={link.data.payUrl} size={200} marginSize={2} title={`Mã QR thanh toán VNPay ${money(link.data.amount)}`} style={{ margin: '0 auto' }} />
-      <p style={{ marginTop: 8 }}>Số tiền <b>{money(link.data.amount)}</b> · mã có hiệu lực 15 phút</p>
-      <Space wrap style={{ justifyContent: 'center' }}>
-        <Button type="primary" icon={<ExternalLink size={15} />} href={link.data.payUrl} target="_blank" rel="noreferrer">Mở trang VNPay</Button>
-        <Button icon={<Copy size={15} />} onClick={() => copyText(link.data.payUrl, 'link thanh toán VNPay')}>Sao chép link</Button>
-      </Space>
-      <Alert style={{ marginTop: 12 }} type="info" showIcon message="Đang chờ khách thanh toán qua VNPay… Xong là đơn tự đóng và bàn tự trống qua WebSocket, không cần bấm xác nhận." />
-    </div>
-  )
+  const closed = open && !open.some((x) => x.id === orderId && x.status === 'OPEN')
+  useEffect(() => { if (closed) onPaid() }, [closed, onPaid])
+  return <VnpayPayment orderId={orderId} amountKey={amountKey} scope="staff" newTab />
 }
 
 /** Tiền mặt: nhập số khách đưa, hiện tiền thừa hoặc số còn thiếu. */
-function CashChange({ total }) {
-  const [given, setGiven] = useState(null)
+function CashChange({ total, given, onChange }) {
   let note = null
-  if (given >= total) note = <>Tiền thừa: <b>{money(given - total)}</b></>
-  else if (given) note = <span style={{ color: '#cf1322' }}>Còn thiếu {money(total - given)}</span>
+  if (given != null && given >= total) note = <>Tiền thừa: <b>{money(given - total)}</b></>
+  else if (given != null) note = <span style={{ color: '#cf1322' }}>Còn thiếu {money(total - given)}</span>
   return (
     <div className="grid-2" style={{ marginTop: 12, alignItems: 'center' }}>
-      <InputNumber min={0} step={10000} value={given} onChange={setGiven} style={{ width: '100%' }} placeholder="Khách đưa" suffix="đ" />
+      <InputNumber min={0} step={10000} value={given} onChange={onChange} status={given != null && given < total ? 'error' : undefined} style={{ width: '100%' }} placeholder="Khách đưa" suffix="đ" />
       <span>{note}</span>
     </div>
   )

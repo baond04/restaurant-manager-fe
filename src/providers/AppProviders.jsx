@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp, ConfigProvider } from 'antd'
 import viVN from 'antd/locale/vi_VN'
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/feedback'
 import { refreshSession } from '@/services/httpClient'
@@ -48,10 +48,25 @@ function AuthBootstrap() {
   return null
 }
 
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
+const reducedMotionTheme = { ...theme, token: { ...theme.token, motion: false } }
+
+function subscribeToReducedMotion(onChange) {
+  const query = window.matchMedia(reducedMotionQuery)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia(reducedMotionQuery).matches
+}
+
 export default function Providers({ children }) {
+  // Cho Ant Design bỏ qua vòng đời chuyển động khi CSS giảm thời lượng animation.
+  const reducedMotion = useSyncExternalStore(subscribeToReducedMotion, prefersReducedMotion)
   return (
     <QueryClientProvider client={queryClient}>
-      <ConfigProvider locale={viVN} theme={theme}>
+      <ConfigProvider locale={viVN} theme={reducedMotion ? reducedMotionTheme : theme}>
         {/* component={false}: bỏ lớp .ant-app, lớp đó ép màu và nền cho mọi thẻ a, thắng class Tailwind. */}
         <AntApp component={false}>
           <TooltipProvider>

@@ -29,7 +29,7 @@ export default function ItemPage() {
   }
   const cat = cats[item.categoryId]
   const stat = stats.get(item.id)
-  const veg = new Set(Object.values(tags).filter((t) => t.type === 'DIET').map((t) => t.id))
+  const veg = new Set(Object.values(tags).filter((t) => t.name.trim().toLowerCase() === 'chay').map((t) => t.id))
   const related = items.filter((i) => i.categoryId === item.categoryId && i.id !== item.id && i.isAvailable).slice(0, 3)
 
   return (
@@ -91,7 +91,7 @@ function AddPanel({ item }) {
     toast.success(`Đã thêm ${qty} ${item.name} vào giỏ`, { action: { label: 'Xem giỏ', onClick: () => nav('/cart') } })
     setQty(1); setNote('')
   }
-  if (!item.isAvailable) return <p className="mt-8 rounded-panel bg-mute p-4 text-s4 text-ink-soft">Món tạm hết hôm nay. Bạn có thể chọn món khác trong thực đơn.</p>
+  if (!item.isAvailable) return <p className="mt-8 rounded-panel bg-mute p-4 text-s4 text-ink-soft">Món tạm hết</p>
   return (
     <div className="mt-8 rounded-site bg-brand-50 p-5">
       <Field label="Ghi chú cho bếp (không bắt buộc)">
@@ -121,7 +121,7 @@ function Reviews({ itemId, stat }) {
         <h2 id="danh-gia-title" className="text-d3 font-extrabold text-ink">Đánh giá của khách</h2>
         {stat?.ratingCount > 0 && <p className="text-s3 text-ink-soft"><b className="text-ink">{stat.ratingAvg.toFixed(1).replace('.', ',')}</b>/5 từ {stat.ratingCount} lượt</p>}
       </div>
-      {!q.isLoading && !rows.length && <EmptyState icon={MessageSquareText} title="Chưa có đánh giá" className="py-10">Khách đã ăn món này có thể đánh giá trong mục Lịch sử ăn của tài khoản.</EmptyState>}
+      {!q.isLoading && !rows.length && <EmptyState icon={MessageSquareText} title="Chưa có đánh giá" className="py-10" />}
       <ul className="mt-5 grid list-none gap-4 p-0 md:grid-cols-2">
         {rows.map((r) => (
           <li key={r.id} className="rounded-panel border border-brand-100 p-4">

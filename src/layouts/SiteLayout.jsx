@@ -1,6 +1,6 @@
 import { Armchair, CalendarDays, House, LogOut, MessageCircle, ShoppingBag, User, UserRound, UtensilsCrossed } from 'lucide-react'
-import { Suspense, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { Suspense, useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Logo } from '@/components/brand'
 import SiteFooter from '@/components/common/SiteFooter'
@@ -28,9 +28,11 @@ export default function SiteLayout() {
   const session = useTable((s) => s.session)
   const add = useCart((s) => s.add)
   const nav = useNavigate()
+  const { pathname } = useLocation()
   const [chat, setChat] = useState(false)
   const [join, setJoin] = useState(false)
   const toTable = () => (session ? nav('/ban') : setJoin(true))
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
   // Chờ khôi phục phiên (cookie refresh), nếu không trang Tài khoản sẽ tưởng chưa đăng nhập khi tải lại.
   if (!ready) return <PageLoader />

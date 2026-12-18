@@ -107,7 +107,7 @@ function MyOrders() {
   const [rating, setRating] = useState(null)
   const openOrders = activeOrders.filter((o) => o.status === 'OPEN')
   if (!page.isLoading && !page.rows.length && !openOrders.length) {
-    return <Empty description="Chưa có lần ăn nào. Khi đến quán, đọc email cho nhân viên khi mở bàn hoặc bấm Vào bàn (nhập tên bàn) để đơn lưu vào đây."><Button onClick={() => nav('/menu')}>Xem thực đơn</Button></Empty>
+    return <Empty description="Chưa có lần ăn nào"><Button onClick={() => nav('/menu')}>Xem thực đơn</Button></Empty>
   }
   return (
     <div className="space-y-3">
@@ -276,7 +276,7 @@ function Profile({ me }) {
             onFinish={({ fullName, phone, allergyTagIds }) => run(() => api.update('users', me.id, { fullName: fullName.trim(), phone: phone.trim(), allergyTagIds }), 'Đã lưu thông tin').then(() => setEditing(false), () => {})}>
             <Form.Item name="fullName" label="Họ tên" rules={R.name('Họ tên', 100)}><Input maxLength={100} autoComplete="name" /></Form.Item>
             <Form.Item name="phone" label="Số điện thoại" rules={R.phone()}><Input maxLength={10} inputMode="tel" autoComplete="tel" /></Form.Item>
-            <Form.Item name="email" label="Email" extra="Email dùng để đăng nhập, không đổi được"><Input disabled /></Form.Item>
+            <Form.Item name="email" label="Email"><Input disabled /></Form.Item>
             <Form.Item name="allergyTagIds" label="Dị ứng" extra="Món có thành phần này sẽ không được gợi ý"><Select mode="multiple" optionFilterProp="label" options={opts.filter((o) => tags.find((t) => t.id === o.value)?.type === 'INGREDIENT')} /></Form.Item>
             <div className="flex gap-2">
               <Button type="primary" htmlType="submit" loading={run.pending}>Lưu</Button>

@@ -123,8 +123,8 @@ function IngredientsTab() {
           <div className="grid-2">
             <Form.Item name="name" label="Tên" rules={[...R.name('Tên nguyên liệu', 80), { validator: (_, v) => (!v || !data.some((g) => g.id !== editing.id && g.name.trim().toLowerCase() === v.trim().toLowerCase()) ? Promise.resolve() : Promise.reject(new Error('Đã có nguyên liệu cùng tên'))) }]}><Input maxLength={80} /></Form.Item>
             <Form.Item name="unit" label="Đơn vị" rules={R.name('Đơn vị', 20)}><AutoComplete options={units.map((u) => ({ value: u }))} placeholder="kg, lít, chai" maxLength={20} /></Form.Item>
-            {!editing.id && <Form.Item name="stock" label="Tồn ban đầu" extra="Ghi thành phiếu nhập tồn đầu kỳ" rules={R.num('Tồn ban đầu', 0, 1_000_000, false)}><InputNumber min={0} max={1_000_000} style={{ width: '100%' }} /></Form.Item>}
-            <Form.Item name="minStock" label="Mức tối thiểu" extra="Dưới mức này sẽ báo thiếu" rules={R.num('Mức tối thiểu', 0, 1_000_000)}><InputNumber min={0} max={1_000_000} style={{ width: '100%' }} /></Form.Item>
+            {!editing.id && <Form.Item name="stock" label="Tồn ban đầu" rules={R.num('Tồn ban đầu', 0, 1_000_000, false)}><InputNumber min={0} max={1_000_000} style={{ width: '100%' }} /></Form.Item>}
+            <Form.Item name="minStock" label="Mức tối thiểu" rules={R.num('Mức tối thiểu', 0, 1_000_000)}><InputNumber min={0} max={1_000_000} style={{ width: '100%' }} /></Form.Item>
             <Form.Item name="cost" label="Giá nhập mỗi đơn vị" rules={R.num('Giá nhập', 0, 100_000_000)}><InputNumber min={0} step={1000} {...R.moneyInput} /></Form.Item>
           </div>
         </FormModal>

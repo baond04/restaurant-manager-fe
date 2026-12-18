@@ -32,9 +32,7 @@ export default function CartPage() {
     return (
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <h1 className="text-d2 font-extrabold tracking-tight text-ink">Giỏ món</h1>
-        <EmptyState icon={ShoppingBag} title="Giỏ đang trống" className="py-20" action={<Button asChild size="lg"><Link to="/menu">Xem thực đơn</Link></Button>}>
-          Chọn món ở thực đơn, đến quán chọn bàn đang ngồi để gửi xuống bếp.
-        </EmptyState>
+        <EmptyState icon={ShoppingBag} title="Giỏ đang trống" className="py-20" action={<Button asChild size="lg"><Link to="/menu">Xem thực đơn</Link></Button>} />
       </div>
     )
   }
@@ -52,7 +50,6 @@ export default function CartPage() {
         <aside className="space-y-4 lg:sticky lg:top-[92px]">
           <div className="rounded-site bg-brand-50 p-5">
             <div className="flex items-baseline justify-between"><span className="text-s3 text-ink">Tạm tính ({count} phần)</span><Money value={total} className="text-d4 text-brand-800" /></div>
-            <p className="mt-1 text-s5 text-ink-soft">Thanh toán tại quán sau bữa ăn.</p>
           </div>
           <div className="rounded-site p-5 ring-1 ring-brand-100">
             <h2 className="mb-4 text-s1 font-extrabold text-ink">Gửi món tại quán</h2>

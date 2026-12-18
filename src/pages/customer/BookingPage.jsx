@@ -105,19 +105,21 @@ export default function BookingPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
       <h1 className="text-d3 font-extrabold text-ink lg:text-d2">{edit ? 'Đổi lượt đặt bàn' : 'Đặt bàn'}</h1>
-      <p className="mt-1 text-s3 text-ink-soft">{edit ? 'Đổi giờ, số khách hoặc bàn. Được tự đổi khi còn hơn 2 giờ trước giờ hẹn.' : 'Chọn giờ và bàn còn trống, nhà hàng giữ bàn 15 phút sau giờ hẹn.'}</p>
+      <p className="mt-1 text-s3 text-ink-soft">{edit ? 'Đổi lượt đặt trước giờ hẹn tối thiểu 2 giờ.' : 'Giữ bàn 15 phút sau giờ hẹn.'}</p>
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
           <Step n={1} title="Thời gian và số khách">
             <div className="grid gap-4 sm:grid-cols-3">
-              <label className="block text-s5 font-semibold text-ink-soft">Ngày
-                <DatePicker className="mt-1.5" value={date} onChange={changeDate} format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} size="large"
+              <div>
+                <label className="block text-s5 font-semibold text-ink-soft" htmlFor="booking-date">Ngày</label>
+                <DatePicker className="mt-1.5" value={date} onChange={changeDate} format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} size="large" id="booking-date"
                   disabledDate={(d) => d.isBefore(firstDay(), 'day') || d.isAfter(dayjs().add(60, 'day'))} />
-              </label>
-              <label className="block text-s5 font-semibold text-ink-soft">Giờ đến
-                <TimeSelect className="mt-1.5" size="large" value={slot} onChange={(s) => { setSlot(s); setPicked([]) }} aria-label="Giờ đến"
+              </div>
+              <div>
+                <label className="block text-s5 font-semibold text-ink-soft" htmlFor="booking-arrival-time">Giờ đến</label>
+                <TimeSelect className="mt-1.5" size="large" value={slot} onChange={(s) => { setSlot(s); setPicked([]) }} id="booking-arrival-time"
                   isPast={(s) => atSlot(date, s).isBefore(dayjs().add(LEAD_MINUTES, 'minute'))} disabledReason={(s) => (fullFor(s, needSeats) ? 'Hết chỗ' : null)} />
-              </label>
+              </div>
               <label className="block text-s5 font-semibold text-ink-soft">Số khách ({MIN_GUESTS}–{MAX_GUESTS})
                 <InputNumber className="mt-1.5" size="large" min={MIN_GUESTS} max={MAX_GUESTS} precision={0} value={guests}
                   onChange={changeGuests} onBlur={() => { const v = clampGuests(guests); if (v !== guests) changeGuests(v) }}
@@ -127,11 +129,11 @@ export default function BookingPage() {
             {needSeats >= VIP_MIN_GUESTS && <p className="mt-3 flex items-center gap-2 text-s5 text-brand-800"><Info size={15} aria-hidden="true" />Từ {VIP_MIN_GUESTS} khách có thể chọn phòng VIP (có phụ thu và mức chi tối thiểu).</p>}
           </Step>
 
-          <Step n={2} title="Chọn bàn" hint={slot ? `Chọn đủ ${needSeats} chỗ; có thể ghép nhiều bàn. Mỗi lượt giữ bàn 1 tiếng 15 phút (1 tiếng ăn + 15 phút dọn).` : null}>
+          <Step n={2} title="Chọn bàn" hint={slot ? `Tối thiểu ${needSeats} chỗ · 75 phút` : null}>
             {slot ? (
               <TablePicker multiple needSeats={needSeats} floors={floors} areas={areas} tables={tables} value={picked} onChange={setPicked}
                 disabledReason={(t) => { const c = conflict(t, slot); return c ? `Bận ${busyWindow(c.time)}` : vip(t) && needSeats < VIP_MIN_GUESTS ? `Từ ${VIP_MIN_GUESTS} khách` : null }} />
-            ) : <p className="rounded-panel bg-brand-50 p-4 text-s4 text-ink-soft">Chọn giờ đến ở bước 1 để xem bàn còn trống.</p>}
+            ) : <p className="rounded-panel bg-brand-50 p-4 text-s4 text-ink-soft">Chọn giờ đến</p>}
           </Step>
         </div>
 

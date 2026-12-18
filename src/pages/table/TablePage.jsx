@@ -22,9 +22,10 @@ import { PaidNotice, TablePayDialog } from '@/pages/table/TableParts'
  */
 export default function TablePage() {
   const session = useTable((s) => s.session)
+  const setSession = useTable((s) => s.setSession)
   const leave = useTable((s) => s.leave)
   if (!session) return <NotJoined />
-  return <Joined session={session} onLeave={leave} />
+  return <Joined session={session} onSyncSession={setSession} onLeave={leave} />
 }
 
 function NotJoined() {
@@ -34,8 +35,7 @@ function NotJoined() {
         <div>
           <span className="flex size-14 items-center justify-center rounded-full bg-brand-100 text-brand-700"><Armchair size={28} aria-hidden="true" /></span>
           <h1 className="mt-4 text-d2 font-extrabold tracking-tight text-ink">Vào bàn</h1>
-          <p className="mt-2 text-s2 text-ink-soft">Bạn đã ngồi tại quán? Chọn bàn bạn đang ngồi. Nhân viên xác nhận xong là bạn gọi món và thanh toán ngay trên web.</p>
-          <p className="mt-4 text-s4 text-ink-soft">Chọn món trước ở nhà? <Link to="/cart" className="font-semibold text-brand-700">Mở giỏ món</Link> để gửi kèm.</p>
+          <p className="mt-4 text-s4 text-ink-soft"><Link to="/cart" className="font-semibold text-brand-700">Mở giỏ món</Link></p>
         </div>
         <div className="rounded-site p-6 ring-1 ring-brand-100"><JoinPanel /></div>
       </div>
@@ -43,14 +43,17 @@ function NotJoined() {
   )
 }
 
-function Joined({ session, onLeave }) {
+function Joined({ session, onSyncSession, onLeave }) {
   const run = useRun()
   const ordersQ = useCol('activeOrders')
   const { data: lines } = useCol('activeLines')
   const billsInterval = useLiveInterval(15_000)
   const bills = useApiQuery({ queryKey: ['db', 'bills', 'table', session.token], queryFn: () => api.page('bills'), refetchInterval: billsInterval }).data?.items ?? []
   const items = byId(useCol('items').data)
-  const table = useCol('tables').data.find((t) => t.id === session.tableId)
+  const order = ordersQ.data.find((o) => o.id === session.orderId && o.status === 'OPEN')
+  const currentTableId = order?.tableId ?? session.tableId
+  const table = useCol('tables').data.find((t) => t.id === currentTableId)
+  const tableCode = table?.code ?? session.tableCode
   const area = useCol('areas').data.find((a) => a.id === table?.areaId)
   const floor = useCol('floors').data.find((f) => f.id === area?.floorId)
   const cart = useCart((s) => s.lines)
@@ -58,12 +61,16 @@ function Joined({ session, onLeave }) {
   const qc = useQueryClient()
   // Nút VNPay chỉ hiện khi máy chủ đã có mã VNPay (VNPAY_TMN_CODE, VNPAY_HASH_SECRET)
   const vnpayOn = useApiQuery({ queryKey: ['vnpay-status'], queryFn: api.vnpayStatus, staleTime: 5 * 60_000 }).data?.enabled
-  const order = ordersQ.data.find((o) => o.id === session.orderId && o.status === 'OPEN')
   const paid = !order && bills.find((b) => b.orderId === session.orderId && b.status === 'PAID')
   const paidId = paid ? paid.id : null
   useEffect(() => {
     if (paidId) qc.invalidateQueries({ queryKey: ['db'] })
   }, [paidId, qc])
+  useEffect(() => {
+    if (table && (table.id !== session.tableId || table.code !== session.tableCode)) {
+      onSyncSession({ ...session, tableId: table.id, tableCode: table.code })
+    }
+  }, [table, session, onSyncSession])
 
   if (ordersQ.error?.status === 401) {
     return <EmptyState icon={Armchair} title="Phiên tại bàn đã hết hạn" className="min-h-[60dvh]" action={<Button onClick={onLeave}>Vào bàn lại</Button>}>Phiên tại bàn có hiệu lực 4 giờ.</EmptyState>
@@ -80,7 +87,7 @@ function Joined({ session, onLeave }) {
       <header className="flex flex-wrap items-center justify-between gap-6 rounded-site bg-brand-700 p-6 text-white lg:p-8">
         <div>
           <p className="text-s4 font-medium text-brand-100">Bàn của tôi</p>
-          <h1 className="text-d2 font-extrabold tracking-tight tabular-nums">Bàn {session.tableCode}</h1>
+          <h1 className="text-d2 font-extrabold tracking-tight tabular-nums">Bàn {tableCode}</h1>
           <p className="mt-1 text-s3 text-brand-50">{[floor?.name, area?.name, order && `${order.guestCount} khách`, order && `đã ngồi ${since(order.openedAt)}`].filter(Boolean).join(' · ')}</p>
         </div>
         {order && <Button asChild variant="inverse" size="lg"><Link to="/menu"><Plus size={18} aria-hidden="true" />Gọi thêm món</Link></Button>}
@@ -88,7 +95,7 @@ function Joined({ session, onLeave }) {
 
       {paid && <div className="mt-8"><PaidNotice bill={paid} onLeave={onLeave} /></div>}
       {!order && !paid && !ordersQ.isLoading && (
-        <EmptyState icon={Armchair} title="Bàn đã đóng" className="py-16" action={<Button onClick={onLeave}>Về trang chủ</Button>}>Nhân viên đã đóng bàn. Cảm ơn quý khách!</EmptyState>
+        <EmptyState icon={Armchair} title="Bàn đã đóng" className="py-16" action={<Button onClick={onLeave}>Về trang chủ</Button>} />
       )}
 
       {order && (
@@ -97,7 +104,6 @@ function Joined({ session, onLeave }) {
             {cartLive.length > 0 && (
               <div className="mb-10">
                 <h2 className="text-d3 font-extrabold text-ink">Món chờ gọi <span className="text-s3 font-medium text-ink-soft">{cartSum.count} phần</span></h2>
-                <p className="mt-1 text-s4 text-ink-soft">Kiểm tra số lượng, ghi chú cho bếp rồi bấm Gọi món.</p>
                 <div className="mt-4"><CartLines lines={cartLive} items={items} /></div>
                 <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
                   {soldOut > 0 && <p className="text-s4 text-danger">Bỏ {soldOut} món tạm hết rồi gọi.</p>}
@@ -107,7 +113,7 @@ function Joined({ session, onLeave }) {
             )}
             {(mine.length > 0 || !cartLive.length) && <h2 id="mon-da-goi" className="text-d3 font-extrabold text-ink">Món đã gọi <span className="text-s3 font-medium text-ink-soft">{live.length} món</span></h2>}
             {!mine.length
-              ? !cartLive.length && <EmptyState icon={UtensilsCrossed} title="Bàn chưa gọi món" className="py-14" action={<Button asChild><Link to="/menu">Xem thực đơn</Link></Button>}>Chọn món ở thực đơn, món sẽ hiện ở đây để bạn gọi.</EmptyState>
+              ? !cartLive.length && <EmptyState icon={UtensilsCrossed} title="Bàn chưa gọi món" className="py-14" action={<Button asChild><Link to="/menu">Xem thực đơn</Link></Button>} />
               : (
                 <ul className="mt-4 list-none divide-y divide-brand-100 rounded-site p-0 ring-1 ring-brand-100">
                   {mine.map((l) => (
@@ -135,13 +141,14 @@ function Joined({ session, onLeave }) {
               <h2 className="text-s2 font-bold text-ink">Thanh toán</h2>
               <div className="mt-2 flex items-baseline justify-between"><span className="text-s4 text-ink-soft">Tạm tính</span><Money value={total} className="text-d4 font-extrabold text-brand-800" /></div>
               <Button size="lg" className="mt-4 w-full" disabled={!live.length} onClick={() => setPaying(true)}>
-                <CreditCard size={16} aria-hidden="true" />Thanh toán
+                <CreditCard size={16} aria-hidden="true" />
+                Thanh toán
               </Button>
               {paying && (
                 <TablePayDialog
                   open
                   onOpenChange={setPaying}
-                  tableCode={session.tableCode}
+                  tableCode={tableCode}
                   orderId={order.id}
                   total={total}
                   vnpayOn={vnpayOn}

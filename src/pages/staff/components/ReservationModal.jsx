@@ -69,7 +69,7 @@ export default function ReservationModal({ value = {}, onClose }) {
           {slot ? (
             <TablePicker multiple needSeats={guests} floors={floors} areas={areas} tables={tables}
               disabledReason={(t) => { const c = tableConflict(reservations, t.id, atSlot(date, slot), value.id); return c ? `Bận ${busyWindow(c.time)}` : null }} />
-          ) : <span className="muted">Chọn giờ đến để xem bàn còn trống</span>}
+          ) : <span className="muted">Chọn giờ đến</span>}
         </Form.Item>
         <Form.Item name="note" label="Ghi chú"><Input.TextArea rows={2} maxLength={255} showCount /></Form.Item>
       </Form>

@@ -94,7 +94,6 @@ export default function TablePanel({
           <div key={r.id} className="flex items-center gap-3 rounded-panel bg-brand-700 p-3 text-white">
             <BellRing size={18} aria-hidden="true" />
             <span className="flex-1 text-s4 font-semibold">{REQUEST_TYPE[r.type]}<span className="ml-2 font-normal tabular-nums">{fmtTime(r.createdAt)}</span></span>
-            {r.type === 'REQUEST_BILL' && o && can('bill:pay') && <Button variant="inverse" size="sm" onClick={() => nav(`/staff/bills?pay=${o.id}`)}>Thanh toán</Button>}
             {can('request:handle') && <Button variant="inverse" size="sm" onClick={() => run(() => (r.status === 'OPEN' ? api.ackRequest(r.id, user.id) : api.doneRequest(r.id, user.id)), r.status === 'OPEN' ? 'Đã nhận' : 'Đã xong')}>{r.status === 'OPEN' ? 'Nhận' : 'Xong'}</Button>}
           </div>
         ))}
@@ -185,7 +184,7 @@ export default function TablePanel({
                 <p className="text-s4 text-ink">
                   Khách: <b>{customer?.fullName ?? who?.customerName ?? `#${o.customerId}`}</b>
                   {(customer?.email ?? who?.customerEmail) && <span className="text-ink-soft"> · {customer?.email ?? who?.customerEmail}</span>}
-                  <span className="mt-0.5 block text-s6 text-ink-soft">Đã gắn tài khoản · lưu lịch sử đặt bàn, gọi món & hóa đơn</span>
+                  <span className="mt-0.5 block text-s6 text-ink-soft">Đã gắn tài khoản</span>
                 </p>
               )
               : can('order:create') && (
@@ -206,7 +205,6 @@ export default function TablePanel({
             <div className="space-y-1">
               <Input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email khách có tài khoản (không bắt buộc)" aria-label="Email khách có tài khoản" className="h-9 bg-white" />
               {!emailValid && <p className="text-s6 text-danger">Email chưa đúng định dạng</p>}
-              <p className="text-s6 text-ink-soft">Nếu khách có tài khoản, nhập email để lưu lịch sử bàn, gọi món và hóa đơn.</p>
             </div>
             {nearbyRes && (
               <label className="flex cursor-pointer items-center gap-2 text-s5 text-ink">
